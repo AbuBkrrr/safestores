@@ -306,9 +306,9 @@ r.patch('/tags/:code', wrap((req, res) => {
 }));
 
 // ---------------------------------------------------------------- files (photos, ECU dumps, reports)
-const upload = multer({ dest: path.join(FILES_DIR, '.incoming'), limits: { fileSize: 64 * 1024 * 1024 } });
-const SENSITIVE = ['ecu_original', 'ecu_modified', 'key_data'];
-r.post('/files', upload.single('file'), wrap((req, res) => {
+const upload = multer({ dest: path.join(FILES_DIR, '.incoming'), limits: { fileSize: 200 * 1024 * 1024 } });
+const SENSITIVE = ['ecu_original', 'ecu_modified', 'key_data', 'device_file'];
+r.post('/files', upload.single('file'), wrap(async (req, res) => {
   const b = req.body || {};
   const f = req.file;
   if (!f) return res.status(400).json({ error: 'Choose a file' });
@@ -316,10 +316,12 @@ r.post('/files', upload.single('file'), wrap((req, res) => {
   const v = db.prepare('SELECT id FROM vehicles WHERE id = ?').get(b.vehicle_id);
   if (!v) { clean(); return res.status(400).json({ error: 'Vehicle not found' }); }
   if (b.job_id && !db.prepare('SELECT 1 FROM jobs WHERE id = ? AND vehicle_id = ?').get(b.job_id, v.id)) { clean(); return res.status(400).json({ error: 'That job is for another vehicle' }); }
-  const kind = ['photo', 'ecu_original', 'ecu_modified', 'key_data', 'diagnostic', 'document', 'other'].includes(b.kind) ? b.kind : 'other';
+  const kind = ['photo', 'ecu_original', 'ecu_modified', 'key_data', 'device_file', 'diagnostic', 'document', 'other'].includes(b.kind) ? b.kind : 'other';
   if (isId(b.id)) { const had = db.prepare('SELECT * FROM attachments WHERE id = ?').get(b.id); if (had) { clean(); return res.json(had); } }
-  const buf = fs.readFileSync(f.path);
-  const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+  const sha256 = await new Promise((resolve, reject) => { // streamed: device dumps can be large
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(f.path).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
+  });
   const id = idOr(b.id);
   const stored = `${id}${path.extname(f.originalname || '').slice(0, 12).replace(/[^.\w]/g, '')}`;
   const dir = path.join(FILES_DIR, v.id); fs.mkdirSync(dir, { recursive: true });
@@ -333,7 +335,7 @@ r.post('/files', upload.single('file'), wrap((req, res) => {
 r.get('/files/:id', wrap((req, res) => {
   const a = db.prepare('SELECT * FROM attachments WHERE id = ?').get(req.params.id);
   if (!a) return res.status(404).json({ error: 'Not found' });
-  if (SENSITIVE.includes(a.kind) && !['owner', 'technician'].includes(req.user.role)) return res.status(403).json({ error: 'Only technicians and the owner can open ECU and key files' });
+  if (SENSITIVE.includes(a.kind) && !['owner', 'technician'].includes(req.user.role)) return res.status(403).json({ error: 'Only technicians and the owner can open ECU, key and device files' });
   if (SENSITIVE.includes(a.kind)) audit(req.user.id, 'file.downloaded', 'attachment', a.id, a.kind);
   const p = path.join(FILES_DIR, a.vehicle_id, a.stored_name);
   if (!fs.existsSync(p)) return res.status(410).json({ error: 'The file is missing on the server — restore it from a backup' });

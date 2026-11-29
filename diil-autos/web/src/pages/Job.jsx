@@ -12,7 +12,7 @@ const NEXT = {
   quality_check: [['ready', 'Passed → ready for pickup'], ['in_progress', 'Back to work']],
   ready: [], released: [], cancelled: [],
 };
-const KIND_LABEL = { photo: 'Photo', ecu_original: 'ECU original read', ecu_modified: 'ECU written file', key_data: 'Key data', diagnostic: 'Diagnostic report', document: 'Document', other: 'Other' };
+const KIND_LABEL = { photo: 'Photo', ecu_original: 'ECU original read', ecu_modified: 'ECU written file', key_data: 'Key data', device_file: 'Device file', diagnostic: 'Diagnostic report', document: 'Document', other: 'Other' };
 
 export default function Job() {
   const { id } = useParams(); const [sp] = useSearchParams();
@@ -58,6 +58,7 @@ export default function Job() {
     <Quote j={j} act={act} canEdit={!closed} canDelete={money_} />
     {(tech || j.ecu.length > 0) && <Ecu j={j} act={act} tech={tech} />}
     {(tech || j.keys.length > 0) && <Keys j={j} act={act} tech={tech} />}
+    <DeviceFiles j={j} act={act} tech={tech} />
     <Files j={j} act={act} tech={tech} />
     <Tags j={j} act={act} />
     {money_ && <Pay j={j} act={act} owner={u.role === 'owner'} />}
@@ -168,17 +169,49 @@ function Keys({ j, act, tech }) {
 
 function Files({ j, act, tech }) {
   const [kind, setKind] = useState('photo');
-  const photos = j.files.filter((f) => f.kind === 'photo'); const others = j.files.filter((f) => f.kind !== 'photo');
+  const photos = j.files.filter((f) => f.kind === 'photo'); const others = j.files.filter((f) => !['photo', 'device_file'].includes(f.kind));
   const add = (e) => { const files = [...e.target.files]; e.target.value = ''; act(async () => { let last; for (const f of files) last = await upload({ id: uuid(), vehicle_id: j.vehicle_id, job_id: j.id, kind, label: KIND_LABEL[kind] }, f); return last; }, 'Saved.'); };
   return (<div className="card"><h2>📁 Photos & files</h2>
     <div className="photos">{photos.map((p) => <Photo key={p.id} id={p.id} />)}</div>
     {others.length > 0 && <table style={{ marginTop: 8 }}><tbody>{others.map((f) => <tr key={f.id}><td>{KIND_LABEL[f.kind]}</td>
-      <td>{(tech || !['ecu_original', 'ecu_modified', 'key_data'].includes(f.kind)) ? <a href="#" onClick={(e) => { e.preventDefault(); openFile(f.id, f.original_name).catch((x) => alert(x.message)); }}>{f.original_name}</a> : f.original_name}</td>
+      <td>{(tech || !['ecu_original', 'ecu_modified', 'key_data', 'device_file'].includes(f.kind)) ? <a href="#" onClick={(e) => { e.preventDefault(); openFile(f.id, f.original_name).catch((x) => alert(x.message)); }}>{f.original_name}</a> : f.original_name}</td>
       <td className="small muted">{(f.size / 1024).toFixed(1)} KB · SHA-256 {f.sha256.slice(0, 12)}…</td><td className="small">{when(f.created_at)}</td></tr>)}</tbody></table>}
     <div className="row noprint" style={{ marginTop: 10 }}>
-      <select value={kind} onChange={(e) => setKind(e.target.value)} style={{ width: 200 }}>{Object.entries(KIND_LABEL).filter(([k]) => tech || !['ecu_original', 'ecu_modified', 'key_data'].includes(k)).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+      <select value={kind} onChange={(e) => setKind(e.target.value)} style={{ width: 200 }}>{Object.entries(KIND_LABEL).filter(([k]) => k !== 'device_file').filter(([k]) => tech || !['ecu_original', 'ecu_modified', 'key_data', 'device_file'].includes(k)).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       <input type="file" multiple accept={kind === 'photo' ? 'image/*' : undefined} capture={kind === 'photo' ? 'environment' : undefined} onChange={add} style={{ flex: 1 }} />
     </div>
+  </div>);
+}
+
+// Data taken off the customer's device (memory / flash dumps, EEPROM reads,
+// backups, logs…): any file type, kept with this job and the vehicle.
+function DeviceFiles({ j, act, tech }) {
+  const [label, setLabel] = useState(''); const [files, setFiles] = useState([]); const [busy, setBusy] = useState(false);
+  const list = j.files.filter((f) => f.kind === 'device_file');
+  const save = async (e) => {
+    e.preventDefault(); if (!files.length) return;
+    setBusy(true);
+    await act(async () => { let last; for (const f of files) last = await upload({ id: uuid(), vehicle_id: j.vehicle_id, job_id: j.id, kind: 'device_file', label: label || f.name }, f); return last; },
+      `${files.length} device file(s) saved and fingerprinted.`);
+    setBusy(false); setFiles([]); setLabel(''); e.target.reset();
+  };
+  return (<div className="card"><h2>💾 Device files</h2>
+    <p className="small muted">Files read from the device brought in: memory / flash / EEPROM dumps, backups, logs, configs. Any file type, up to 200 MB each. Only technicians and the owner can download them.</p>
+    {list.length > 0 && <div className="scroll"><table><thead><tr><th>File</th><th>Description</th><th>Size</th><th>Fingerprint (SHA-256)</th><th>Added</th></tr></thead><tbody>
+      {list.map((f) => <tr key={f.id}>
+        <td>{tech ? <a href="#" onClick={(e) => { e.preventDefault(); openFile(f.id, f.original_name).catch((x) => alert(x.message)); }}>⬇ {f.original_name}</a> : f.original_name}</td>
+        <td>{f.label !== f.original_name ? f.label : ''}</td><td className="small">{f.size > 1048576 ? `${(f.size / 1048576).toFixed(1)} MB` : `${(f.size / 1024).toFixed(1)} KB`}</td>
+        <td className="small"><code title={f.sha256}>{f.sha256.slice(0, 16)}…</code></td><td className="small">{when(f.created_at)}</td></tr>)}
+    </tbody></table></div>}
+    {!list.length && <p className="muted small">No device files yet.</p>}
+    <form className="noprint" onSubmit={save} style={{ marginTop: 10 }}>
+      <div className="grid">
+        <Field label="Files from the device"><input type="file" multiple onChange={(e) => setFiles([...e.target.files])} /></Field>
+        <Field label="Description (optional)"><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Full flash backup before repair" /></Field>
+      </div>
+      {files.length > 0 && <p className="small">{files.length} file(s), {(files.reduce((a, f) => a + f.size, 0) / 1048576).toFixed(1)} MB</p>}
+      <button className="btn" disabled={busy || !files.length}>{busy ? 'Uploading…' : 'Upload device files'}</button>
+    </form>
   </div>);
 }
 
