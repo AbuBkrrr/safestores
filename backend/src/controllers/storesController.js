@@ -135,6 +135,8 @@ async function updateStore(req, res) {
     // something a store can flip for itself (see routes/marketplace.js's
     // listStores/searchProducts, both of which require this to be true).
     marketplaceEnabled,
+    // Unlock for this many days only (then locked again automatically); blank = for good.
+    unlockDays,
   } = req.body;
 
   if (storeTier && !VALID_TIERS.includes(storeTier)) {
@@ -145,6 +147,10 @@ async function updateStore(req, res) {
   }
   if (subscriptionStatus && !['pending', 'active', 'suspended'].includes(subscriptionStatus)) {
     return res.status(400).json({ error: 'subscriptionStatus must be pending, active, or suspended' });
+  }
+  const days = unlockDays === undefined || unlockDays === null || unlockDays === '' ? null : Number(unlockDays);
+  if (days !== null && !(Number.isInteger(days) && days >= 1 && days <= 365)) {
+    return res.status(400).json({ error: 'Unlock days must be a whole number from 1 to 365' });
   }
 
   const { rows } = await db.query(
@@ -158,6 +164,9 @@ async function updateStore(req, res) {
        custom_billing_notes = CASE WHEN $7::boolean THEN $8 ELSE custom_billing_notes END,
        locked = COALESCE($9, locked),
        marketplace_enabled = COALESCE($10, marketplace_enabled),
+       unlocked_until = CASE WHEN $9::boolean IS NULL THEN unlocked_until
+                             WHEN $9 = false AND $12::int IS NOT NULL THEN now() + make_interval(days => $12::int)
+                             ELSE NULL END,
        updated_at = now()
      WHERE id = $11 RETURNING *`,
     [
@@ -166,7 +175,7 @@ async function updateStore(req, res) {
       customBillingNotes !== undefined, customBillingNotes ?? null,
       locked !== undefined ? !!locked : null,
       marketplaceEnabled !== undefined ? !!marketplaceEnabled : null,
-      id,
+      id, days,
     ]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Store not found' });

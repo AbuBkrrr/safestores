@@ -90,10 +90,20 @@ export default function ManageStores() {
   };
   // Lock / unlock for non-payment in one tap (the same as the Locked tick in Edit).
   const setLocked = async (s, locked) => {
-    if (!window.confirm(locked ? `Lock ${s.name}? Its staff can't use the app until it is unlocked.` : `Unlock ${s.name}? Its staff can use the app again straight away.`)) return;
+    let unlockDays;
+    if (locked) {
+      if (!window.confirm(`Lock ${s.name}? Its staff can't use the app until it is unlocked.`)) return;
+    } else {
+      const answer = window.prompt(`Unlock ${s.name} for how many days?\nIt locks again by itself when the days run out.\nLeave empty to unlock for good.`, '7');
+      if (answer === null) return; // cancelled
+      if (answer.trim() !== '') {
+        unlockDays = Number(answer.trim());
+        if (!Number.isInteger(unlockDays) || unlockDays < 1 || unlockDays > 365) { showToast('Enter a whole number of days from 1 to 365', 'error'); return; }
+      }
+    }
     try {
-      await api.patch(`/super/stores/${s.id}`, { locked });
-      showToast(locked ? `${s.name} locked` : `${s.name} unlocked`, 'success'); load();
+      await api.patch(`/super/stores/${s.id}`, { locked, ...(unlockDays ? { unlockDays } : {}) });
+      showToast(locked ? `${s.name} locked` : unlockDays ? `${s.name} unlocked for ${unlockDays} day(s)` : `${s.name} unlocked`, 'success'); load();
     } catch (err) { showToast(err.response?.data?.error || 'Could not change the lock', 'error'); }
   };
   const suspend = async (id) => { await api.patch(`/super/stores/${id}/suspend`); showToast('Store suspended', 'success'); load(); };
@@ -172,6 +182,7 @@ export default function ManageStores() {
                 <td>
                   <Badge status={s.subscription_status} />
                   {s.locked && <span className="badge overdue" style={{ marginLeft: 6 }} title="Locked for non-payment">🔒 Locked</span>}
+                  {!s.locked && s.unlocked_until && <span className="badge pending" style={{ marginLeft: 6 }} title="Locks again automatically">🔓 Until {new Date(s.unlocked_until).toLocaleDateString()}</span>}
                 </td>
                 <td>{s.user_count}</td><td>{s.product_count}</td>
                 <td>{new Date(s.created_at).toLocaleDateString()}</td>

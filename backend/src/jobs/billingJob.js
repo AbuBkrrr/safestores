@@ -98,7 +98,7 @@ async function generateDailyCharges() {
 /** Warns, then locks, stores with an unpaid charge past the grace period. */
 async function enforceUnpaidCharges() {
   const { rows: overdue } = await db.query(
-    `SELECT bc.*, s.grace_period_minutes, s.locked
+    `SELECT bc.*, s.grace_period_minutes, s.locked, (s.unlocked_until IS NOT NULL AND s.unlocked_until > now()) AS unlock_period
      FROM billing_charges bc
      JOIN stores s ON s.id = bc.store_id
      WHERE bc.status = 'pending' AND bc.charge_date < CURRENT_DATE`
@@ -106,6 +106,7 @@ async function enforceUnpaidCharges() {
 
   for (const charge of overdue) {
     if (charge.locked) continue; // already locked, nothing more to do
+    if (charge.unlock_period) continue; // Super Admin unlocked it for a while: the period's end decides
 
     if (!charge.warning_sent_at) {
       await db.query('UPDATE billing_charges SET warning_sent_at = now() WHERE id = $1', [charge.id]);
@@ -135,9 +136,23 @@ async function enforceUnpaidCharges() {
   }
 }
 
+/** A store unlocked for a set number of days is locked again when the time is up. */
+async function relockExpiredUnlocks() {
+  const { rows } = await db.query(
+    `UPDATE stores SET locked = true, unlocked_until = NULL
+      WHERE unlocked_until IS NOT NULL AND unlocked_until <= now() AND locked = false RETURNING id, name`
+  );
+  for (const s of rows) {
+    emitToStore(s.id, 'billing:locked', { message: 'The unlock period has ended and the app is locked again. Contact support to restore access.' });
+    await createNotification('store_locked', s.id, null, `Store locked again: the unlock period for ${s.name} ended.`).catch(() => {});
+  }
+  return rows.length;
+}
+
 async function runBillingCycle() {
   try {
     await generateDailyCharges();
+    await relockExpiredUnlocks();
     await enforceUnpaidCharges();
   } catch (err) {
     console.error('[billing] cycle failed:', err.message);
@@ -152,4 +167,4 @@ function startBillingJob(intervalMs = 60 * 1000) {
   return () => clearInterval(interval);
 }
 
-module.exports = { startBillingJob, runBillingCycle, generateDailyCharges, enforceUnpaidCharges, computeTransactionTotal };
+module.exports = { relockExpiredUnlocks, startBillingJob, runBillingCycle, generateDailyCharges, enforceUnpaidCharges, computeTransactionTotal };
