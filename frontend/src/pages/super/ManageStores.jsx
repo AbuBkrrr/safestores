@@ -88,6 +88,14 @@ export default function ManageStores() {
       load();
     } catch (err) { showToast(err.response?.data?.error || 'Could not activate the store', 'error'); }
   };
+  // Lock / unlock for non-payment in one tap (the same as the Locked tick in Edit).
+  const setLocked = async (s, locked) => {
+    if (!window.confirm(locked ? `Lock ${s.name}? Its staff can't use the app until it is unlocked.` : `Unlock ${s.name}? Its staff can use the app again straight away.`)) return;
+    try {
+      await api.patch(`/super/stores/${s.id}`, { locked });
+      showToast(locked ? `${s.name} locked` : `${s.name} unlocked`, 'success'); load();
+    } catch (err) { showToast(err.response?.data?.error || 'Could not change the lock', 'error'); }
+  };
   const suspend = async (id) => { await api.patch(`/super/stores/${id}/suspend`); showToast('Store suspended', 'success'); load(); };
   const remove = async (id) => {
     if (!confirm('Permanently delete this store and all its data?')) return;
@@ -174,6 +182,9 @@ export default function ManageStores() {
                   {s.subscription_status !== 'active' && s.key_requested_at && <span className="badge warning" title={`Asked ${new Date(s.key_requested_at).toLocaleString()}`}>🔑 Key requested</span>}
                   {s.subscription_status !== 'active' && <button className="btn secondary small" title="Email a new activation key to the owner and show it on their activation screen" onClick={() => sendKey(s)}>🔑 Send key</button>}
                   {s.subscription_status !== 'active' && <button className="btn small" onClick={() => activate(s)}>✅ Activate</button>}
+                  {s.locked
+                    ? <button className="btn small" onClick={() => setLocked(s, false)} title="Give the store access again">🔓 Unlock</button>
+                    : s.subscription_status === 'active' && <button className="btn secondary small" onClick={() => setLocked(s, true)} title="Block the store's access for non-payment">🔒 Lock</button>}
                   {s.subscription_status === 'active' && <button className="btn secondary small" onClick={() => suspend(s.id)}>Suspend</button>}
                   <button className="btn danger small" onClick={() => remove(s.id)}>Delete</button>
                 </td>

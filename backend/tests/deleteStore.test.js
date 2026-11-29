@@ -26,3 +26,17 @@ describe('Super Admin deletes a store that has real history', () => {
     expect((await pool.query('SELECT COUNT(*)::int AS n FROM products WHERE store_id = $1', [store.id])).rows[0].n).toBe(0);
   });
 });
+
+describe('Lock / unlock a store', () => {
+  it('Super Admin unlocks a store locked for non-payment and its staff can work again', async () => {
+    const { createActiveStoreWithAdmin, createSuperAdmin, superToken } = require('./helpers/factories');
+    const { pool } = require('../src/config/db');
+    const { store, token } = await createActiveStoreWithAdmin();
+    const sa = { Authorization: `Bearer ${superToken(await createSuperAdmin())}` };
+    await pool.query('UPDATE stores SET locked = true WHERE id = $1', [store.id]);
+    const blocked = await request().get(`/api/stores/${store.id}/products`).set('Authorization', `Bearer ${token}`);
+    expect(blocked.body.code).toBe('STORE_LOCKED');
+    expect((await request().patch(`/api/super/stores/${store.id}`).set(sa).send({ locked: false })).status).toBe(200);
+    expect((await request().get(`/api/stores/${store.id}/products`).set('Authorization', `Bearer ${token}`)).status).toBe(200);
+  });
+});
