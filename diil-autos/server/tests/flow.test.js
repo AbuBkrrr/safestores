@@ -1,0 +1,93 @@
+// The whole day in a workshop: setup, staff, check-in, tags, diagnosis, quote,
+// approval, ECU + key records, files, payment, release, backup, export.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'diil-'));
+process.env.DIIL_SECRET_KEY = 'test-secret-key-test-secret-key-123456';
+const request = require('supertest');
+const app = require('../src/app');
+const { db } = require('../src/db');
+
+test('a car goes through the workshop', async () => {
+  const api = request(app);
+  assert.equal((await api.get('/api/setup')).body.needsSetup, true);
+  const owner = await api.post('/api/setup').send({ name: 'Diil Owner', phone: '0800', password: 'owner-pass-1' });
+  assert.equal(owner.status, 201);
+  assert.equal((await api.post('/api/setup').send({ name: 'x', phone: '1', password: '12345678' })).status, 409);
+  const O = { Authorization: `Bearer ${owner.body.token}` };
+  for (const [phone, role] of [['0801', 'receptionist'], ['0802', 'technician'], ['0803', 'cashier']]) {
+    assert.equal((await api.post('/api/users').set(O).send({ name: role, phone, role, password: 'pass-1234' })).status, 201);
+  }
+  const login = async (phone) => ({ Authorization: `Bearer ${(await api.post('/api/auth/login').send({ phone, password: 'pass-1234' })).body.token}` });
+  const R = await login('0801'); const T = await login('0802'); const C = await login('0803');
+  assert.equal((await api.post('/api/auth/login').send({ phone: '0801', password: 'wrong' })).status, 401);
+  assert.equal((await api.get('/api/jobs')).status, 401);
+
+  // Reception checks the car in (the same request twice = offline replay → one job).
+  const jobId = '11111111-2222-4333-8444-555555555555';
+  const checkin = { id: jobId, customer: { name: 'Musa Bello', phone: '08031234567' }, vehicle: { make: 'Toyota', model: 'Camry', year: '2012', vin: 'jtnbe46k123456789', plate: 'kan-123-ab' },
+    complaint: 'Car will not start, key not detected', mileage: '182000', fuel_level: '1/4', items_left: 'Phone charger', tags: ['Car key', 'ECU'] };
+  const j1 = await api.post('/api/jobs').set(R).send(checkin);
+  assert.equal(j1.status, 201);
+  assert.equal((await api.post('/api/jobs').set(R).send(checkin)).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n, 1);
+  const job = j1.body;
+  assert.match(job.number, /^DA-0000\d\d$/);
+  assert.equal(job.vin, 'JTNBE46K123456789');
+  const full = (await api.get(`/api/jobs/${jobId}`).set(R)).body;
+  assert.equal(full.tags.length, 2);
+  assert.equal((await api.get(`/api/tags/${full.tags[0].code}`).set(T)).body.job_id, jobId);
+  assert.equal((await api.get(`/api/jobs/${jobId}`).set(T)).body.release_code, undefined); // technicians don't see it
+
+  // Diagnosis, quote, approval, work.
+  const tech = db.prepare("SELECT id FROM users WHERE role = 'technician'").get().id;
+  await api.patch(`/api/jobs/${jobId}`).set(R).send({ technician_id: tech, bay: 'Bay 2' });
+  await api.patch(`/api/jobs/${jobId}`).set(T).send({ diagnosis: 'Immobilizer lost key data; ECU needs reflash' });
+  await api.post(`/api/jobs/${jobId}/items`).set(T).send({ kind: 'labour', description: 'ECU reprogramming', unit_price: 45000 });
+  const it = await api.post(`/api/jobs/${jobId}/items`).set(T).send({ kind: 'part', description: 'Smart key', qty: 2, unit_price: 25000 });
+  assert.equal(it.body.total, 95000);
+  await api.post(`/api/jobs/${jobId}/status`).set(R).send({ status: 'approved', approved_by: 'phone call' });
+  assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(T).send({ status: 'cancelled' })).status, 403);
+
+  // ECU: original read + written file, with fingerprints. Keys with an encrypted PIN.
+  const vehicleId = full.vehicle_id;
+  const orig = await api.post('/api/files').set(T).field('vehicle_id', vehicleId).field('job_id', jobId).field('kind', 'ecu_original').attach('file', Buffer.from('ORIGINAL-EEPROM'), 'camry_orig.bin');
+  assert.equal(orig.status, 201);
+  assert.equal(orig.body.sha256.length, 64);
+  const mod = await api.post('/api/files').set(T).field('vehicle_id', vehicleId).field('job_id', jobId).field('kind', 'ecu_modified').attach('file', Buffer.from('NEW-EEPROM'), 'camry_new.bin');
+  assert.equal((await api.post('/api/ecu').set(T).send({ vehicle_id: vehicleId, job_id: jobId, ecu_type: '89661-06K20', operation: 'Key learning', tool: 'Autel IM608', original_file_id: orig.body.id, modified_file_id: mod.body.id })).status, 201);
+  const key = await api.post('/api/keys').set(T).send({ vehicle_id: vehicleId, job_id: jobId, key_type: 'Smart', transponder: 'H chip', keys_made: 2, keys_total: 2, secret: 'PIN 4471' });
+  assert.equal((await api.get(`/api/keys/${key.body.id}/secret`).set(R)).status, 403);
+  assert.equal((await api.get(`/api/keys/${key.body.id}/secret`).set(T)).body.secret, 'PIN 4471');
+  assert.ok(!db.prepare('SELECT secret_enc FROM key_records').get().secret_enc.includes('4471')); // stored encrypted
+  assert.equal((await api.get(`/api/files/${orig.body.id}`).set(R)).status, 403);
+  const dl = await api.get(`/api/files/${orig.body.id}`).set(T);
+  assert.equal(dl.headers['x-content-sha256'], orig.body.sha256);
+  const veh = (await api.get(`/api/vehicles/${vehicleId}`).set(R)).body;
+  assert.equal(veh.ecu.length, 1); assert.equal(veh.keys[0].has_secret, true); assert.equal(veh.keys[0].secret_enc, undefined);
+
+  // Ready, payment, release (code + full payment).
+  await api.post(`/api/jobs/${jobId}/status`).set(T).send({ status: 'ready' });
+  await api.post(`/api/jobs/${jobId}/payments`).set(C).send({ amount: 50000, method: 'transfer' });
+  const code = full.release_code;
+  assert.equal((await api.post(`/api/jobs/${jobId}/release`).set(C).send({ code: '000000' })).status, 400);
+  const unpaid = await api.post(`/api/jobs/${jobId}/release`).set(C).send({ code });
+  assert.equal(unpaid.body.balance, 45000);
+  await api.post(`/api/jobs/${jobId}/payments`).set(C).send({ amount: 45000, method: 'cash' });
+  const rel = await api.post(`/api/jobs/${jobId}/release`).set(C).send({ code, released_to: 'Musa Bello' });
+  assert.equal(rel.body.status, 'released');
+
+  // History by plate, dashboard, backup, export.
+  assert.equal((await api.get('/api/search?q=KAN-123').set(R)).body.vehicles.length, 1);
+  assert.equal((await api.get('/api/dashboard').set(O)).body.today.takings, 95000);
+  const b = await api.post('/api/backups').set(O);
+  assert.equal(b.status, 201); assert.ok(b.body.files_copied >= 2);
+  assert.equal((await api.get('/api/backups').set(O)).body.backups.length, 1);
+  assert.equal((await api.get('/api/backups').set(T)).status, 403);
+  const exp = await api.get(`/api/customers/${full.customer_id}/export`).set(O).buffer(true).parse((res, cb) => { const ch = []; res.on('data', (d) => ch.push(d)); res.on('end', () => cb(null, Buffer.concat(ch))); });
+  assert.equal(exp.status, 200); assert.ok(exp.body.length > 100);
+  assert.ok(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'keys.secret_viewed'").get().n >= 1);
+});

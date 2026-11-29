@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    container_name: diil-autos
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TRUST_PROXY: 1
+    volumes:
+      - ./data:/data              # database + all photos / ECU / key files
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+    # Backups go to /backups (mounted from BACKUP_HOST_DIR on the server).
+    command: ["node", "src/index.js"]
