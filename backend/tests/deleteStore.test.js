@@ -40,3 +40,28 @@ describe('Lock / unlock a store', () => {
     expect((await request().get(`/api/stores/${store.id}/products`).set('Authorization', `Bearer ${token}`)).status).toBe(200);
   });
 });
+
+describe('Unlock for a number of days', () => {
+  it('stays unlocked during the period, then locks again by itself', async () => {
+    const { createActiveStoreWithAdmin, createSuperAdmin, superToken } = require('./helpers/factories');
+    const { relockExpiredUnlocks } = require('../src/jobs/billingJob');
+    const { store } = await createActiveStoreWithAdmin();
+    const sa = { Authorization: `Bearer ${superToken(await createSuperAdmin())}` };
+    await pool.query('UPDATE stores SET locked = true WHERE id = $1', [store.id]);
+    expect((await request().patch(`/api/super/stores/${store.id}`).set(sa).send({ locked: false, unlockDays: 0 })).status).toBe(400);
+    const r = await request().patch(`/api/super/stores/${store.id}`).set(sa).send({ locked: false, unlockDays: 3 });
+    expect(r.status).toBe(200);
+    expect(r.body.locked).toBe(false);
+    const days = (new Date(r.body.unlocked_until) - Date.now()) / 86400000;
+    expect(days).toBeGreaterThan(2.9); expect(days).toBeLessThan(3.1);
+    await relockExpiredUnlocks();
+    expect((await pool.query('SELECT locked FROM stores WHERE id = $1', [store.id])).rows[0].locked).toBe(false); // still in the period
+    await pool.query("UPDATE stores SET unlocked_until = now() - interval '1 minute' WHERE id = $1", [store.id]); // time is up
+    await relockExpiredUnlocks();
+    const after = (await pool.query('SELECT locked, unlocked_until FROM stores WHERE id = $1', [store.id])).rows[0];
+    expect(after).toEqual({ locked: true, unlocked_until: null });
+    // Unlocking with no days is for good.
+    const forGood = await request().patch(`/api/super/stores/${store.id}`).set(sa).send({ locked: false });
+    expect(forGood.body.unlocked_until).toBeNull();
+  });
+});
