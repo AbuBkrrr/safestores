@@ -13,6 +13,21 @@ db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 
+// Upgrade: older databases don't allow the 'device_file' kind yet. SQLite can't
+// change a CHECK, so the table is rebuilt once with its rows kept.
+const att = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'attachments'").get();
+if (att && !att.sql.includes('device_file')) {
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    db.exec(`ALTER TABLE attachments RENAME TO attachments_old;
+      ${att.sql.replace("'key_data', 'diagnostic'", "'key_data', 'device_file', 'diagnostic'")};
+      INSERT INTO attachments SELECT * FROM attachments_old; DROP TABLE attachments_old;
+      CREATE INDEX IF NOT EXISTS idx_attachments_vehicle ON attachments(vehicle_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_attachments_job ON attachments(job_id);`);
+  })();
+  db.pragma('foreign_keys = ON');
+}
+
 const uuid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 const isId = (v) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);

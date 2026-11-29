@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS attachments (
   id TEXT PRIMARY KEY,
   vehicle_id TEXT NOT NULL REFERENCES vehicles(id),
   job_id TEXT REFERENCES jobs(id),
-  kind TEXT NOT NULL CHECK (kind IN ('photo', 'ecu_original', 'ecu_modified', 'key_data', 'diagnostic', 'document', 'other')),
+  kind TEXT NOT NULL CHECK (kind IN ('photo', 'ecu_original', 'ecu_modified', 'key_data', 'device_file', 'diagnostic', 'document', 'other')),
   label TEXT,
   original_name TEXT NOT NULL,
   stored_name TEXT NOT NULL,

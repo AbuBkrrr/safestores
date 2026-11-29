@@ -69,6 +69,12 @@ test('a car goes through the workshop', async () => {
   const veh = (await api.get(`/api/vehicles/${vehicleId}`).set(R)).body;
   assert.equal(veh.ecu.length, 1); assert.equal(veh.keys[0].has_secret, true); assert.equal(veh.keys[0].secret_enc, undefined);
 
+  // Files read from the customer's device: any type, technician/owner download only.
+  const dev = await api.post('/api/files').set(R).field('vehicle_id', vehicleId).field('job_id', jobId).field('kind', 'device_file').field('label', 'Full flash backup').attach('file', Buffer.alloc(300000, 7), 'flash_dump.hex');
+  assert.equal(dev.status, 201); assert.equal(dev.body.kind, 'device_file'); assert.equal(dev.body.size, 300000);
+  assert.equal((await api.get(`/api/files/${dev.body.id}`).set(R)).status, 403);
+  assert.equal((await api.get(`/api/files/${dev.body.id}`).set(T)).status, 200);
+
   // Ready, payment, release (code + full payment).
   await api.post(`/api/jobs/${jobId}/status`).set(T).send({ status: 'ready' });
   await api.post(`/api/jobs/${jobId}/payments`).set(C).send({ amount: 50000, method: 'transfer' });

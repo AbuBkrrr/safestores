@@ -30,8 +30,9 @@ NET=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{en
 docker network connect "$NET" "$CADDY" 2>/dev/null || true
 if ! grep -q "^$DOMAIN" "$FILE"; then
   cp "$FILE" "$FILE.before-diil-$(date +%Y%m%d%H%M%S)"
-  printf '\n%s {\n\tencode gzip zstd\n\trequest_body {\n\t\tmax_size 70MB\n\t}\n\treverse_proxy diil-autos:4100\n}\n\nwww.%s {\n\tredir https://%s{uri} permanent\n}\n' "$DOMAIN" "$DOMAIN" "$DOMAIN" >> "$FILE"
+  printf '\n%s {\n\tencode gzip zstd\n\trequest_body {\n\t\tmax_size 210MB\n\t}\n\treverse_proxy diil-autos:4100\n}\n\nwww.%s {\n\tredir https://%s{uri} permanent\n}\n' "$DOMAIN" "$DOMAIN" "$DOMAIN" >> "$FILE"
 fi
+sed -i "/^$DOMAIN {/,/^}/ s/max_size [0-9]*MB/max_size 210MB/" "$FILE"  # device files up to 200 MB
 if docker exec "$CADDY" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
   docker exec "$CADDY" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile && echo "   Caddy now serves https://$DOMAIN"
 else echo "   !! Caddy rejected the new config; nothing reloaded. Check $FILE"; fi
