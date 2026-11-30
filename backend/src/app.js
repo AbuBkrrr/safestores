@@ -135,7 +135,15 @@ function createApp() {
   // server when set (needed when either side is behind a strict mobile network).
   app.get('/api/rtc/ice', require('./middleware/auth').requireAuth, (req, res) => {
     const ice = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
-    if (process.env.TURN_URL) ice.push({ urls: process.env.TURN_URL.split(',').map((u) => u.trim()), username: process.env.TURN_USERNAME || '', credential: process.env.TURN_PASSWORD || '' });
+    if (process.env.TURN_URL) {
+      const urls = process.env.TURN_URL.split(',').map((u) => u.trim());
+      if (process.env.TURN_SECRET) {
+        // coturn "use-auth-secret": a password that works for 12 hours, made from the shared secret.
+        const username = `${Math.floor(Date.now() / 1000) + 12 * 3600}:ss-${req.user.sub.slice(0, 8)}`;
+        const credential = require('crypto').createHmac('sha1', process.env.TURN_SECRET).update(username).digest('base64');
+        ice.push({ urls, username, credential });
+      } else ice.push({ urls, username: process.env.TURN_USERNAME || '', credential: process.env.TURN_PASSWORD || '' });
+    }
     res.json({ iceServers: ice });
   });
   const orderChatLimit = require('express-rate-limit')({ windowMs: 10 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
