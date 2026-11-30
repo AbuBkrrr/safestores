@@ -1144,7 +1144,12 @@
     "checkTransfer": "Virement — vérifiez votre compte",
     "customerSaysPaid": "Le client dit avoir payé — vérifiez votre banque",
     "moneyReceived": "Argent reçu",
-    "confirmTransferReceived": "Les {{total}} sont-ils arrivés sur votre compte ? La commande sera marquée payée."
+    "confirmTransferReceived": "Les {{total}} sont-ils arrivés sur votre compte ? La commande sera marquée payée.",
+    "tab_orders": "Commandes",
+    "tab_messages": "Messages",
+    "tab_shop": "Page boutique",
+    "tab_credit": "Crédit",
+    "tab_delivery": "Livraison"
   },
   "storefrontPage": {
     "title": "🛍️ Boutique",
@@ -2670,7 +2675,8 @@
     "photoHelp": "La caméra apprend son apparence pour que le caissier puisse le scanner sans code-barres.",
     "looksLike": "Cela ressemble à {{name}}, déjà dans vos produits. Si c'est le même article, enregistrez une réception de stock au lieu de l'ajouter à nouveau.",
     "expiry": "Date d'expiration (facultatif)",
-    "expiryHelp": "Pour aliments, boissons, médicaments… Vous êtes averti avant l'expiration."
+    "expiryHelp": "Pour aliments, boissons, médicaments… Vous êtes averti avant l'expiration.",
+    "photoGallery": "Choisir dans la galerie"
   },
   "shopper": {
     "title": "Marché SAFE Stores",

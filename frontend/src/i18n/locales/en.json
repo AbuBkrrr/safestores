@@ -1144,7 +1144,12 @@
     "checkTransfer": "Bank transfer — check your account",
     "customerSaysPaid": "Customer says paid — check your bank",
     "moneyReceived": "Money received",
-    "confirmTransferReceived": "Has {{total}} arrived in your bank account? This marks the order as paid."
+    "confirmTransferReceived": "Has {{total}} arrived in your bank account? This marks the order as paid.",
+    "tab_orders": "Orders",
+    "tab_messages": "Messages",
+    "tab_shop": "Shop page",
+    "tab_credit": "Credit",
+    "tab_delivery": "Delivery"
   },
   "storefrontPage": {
     "title": "🛍️ Shop",
@@ -2670,7 +2675,8 @@
     "photoHelp": "The camera learns what it looks like, so the cashier can scan it without a barcode.",
     "looksLike": "This looks like {{name}}, which is already in your products. If it is the same item, receive stock for it instead of adding it again.",
     "expiry": "Expiry date (optional)",
-    "expiryHelp": "For food, drinks, medicine… You get a warning before it expires."
+    "expiryHelp": "For food, drinks, medicine… You get a warning before it expires.",
+    "photoGallery": "Choose from gallery"
   },
   "shopper": {
     "title": "SAFE Stores Market",

@@ -1144,7 +1144,12 @@
     "checkTransfer": "Uhamisho — angalia akaunti yako",
     "customerSaysPaid": "Mteja anasema amelipa — angalia benki yako",
     "moneyReceived": "Pesa imepokelewa",
-    "confirmTransferReceived": "Je, {{total}} imeingia kwenye akaunti yako? Hii itaweka oda kuwa imelipwa."
+    "confirmTransferReceived": "Je, {{total}} imeingia kwenye akaunti yako? Hii itaweka oda kuwa imelipwa.",
+    "tab_orders": "Oda",
+    "tab_messages": "Ujumbe",
+    "tab_shop": "Ukurasa wa duka",
+    "tab_credit": "Mkopo",
+    "tab_delivery": "Usafirishaji"
   },
   "storefrontPage": {
     "title": "🛍️ Duka",
@@ -2670,7 +2675,8 @@
     "photoHelp": "Kamera hujifunza inavyoonekana, ili keshia aweze kuiscan bila msimbopau.",
     "looksLike": "Hii inafanana na {{name}}, ambayo tayari iko kwenye bidhaa zako. Kama ni ile ile, pokea hisa badala ya kuiongeza tena.",
     "expiry": "Tarehe ya kuisha (hiari)",
-    "expiryHelp": "Kwa vyakula, vinywaji, dawa… Utaonywa kabla haijaisha."
+    "expiryHelp": "Kwa vyakula, vinywaji, dawa… Utaonywa kabla haijaisha.",
+    "photoGallery": "Chagua kutoka picha"
   },
   "shopper": {
     "title": "Soko la SAFE Stores",

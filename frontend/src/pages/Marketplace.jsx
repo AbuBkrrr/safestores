@@ -123,6 +123,11 @@ export default function Marketplace() {
   // On the shop computer the page is served locally; customers use the public web address.
   const shopOrigin = import.meta.env.VITE_EDITION === 'desktop' ? (import.meta.env.VITE_PUBLIC_APP_URL || 'https://app.safestore.com.ng') : window.location.origin;
   const storefrontUrl = `${shopOrigin}/shop/${profile?.shopSlug || user.storeId}`;
+  // One thing at a time: orders first, everything else behind its own tab.
+  const TABS = [['orders', '🧾'], ['messages', '💬'], ['shop', '🏪'], ['credit', '🤝'], ['delivery', '🚚']]
+    .filter(([k]) => k !== 'messages' || import.meta.env.VITE_EDITION !== 'desktop');
+  const [tab, setTabState] = useState(() => { try { return localStorage.getItem('ss_mp_tab') || 'orders'; } catch { return 'orders'; } });
+  const setTab = (k) => { setTabState(k); try { localStorage.setItem('ss_mp_tab', k); } catch { /* */ } };
 
   return (
     <div>
@@ -134,7 +139,7 @@ export default function Marketplace() {
           <button type="button" className="btn small secondary" onClick={() => navigator.clipboard?.writeText(storefrontUrl).then(() => showToast(t('marketplacePage.linkCopied'), 'success'))}>{t('marketplacePage.copyLink')}</button>
         </p>
         {profile && profile.enabled === false && <Alert type="warning">{t('marketplacePage.notListed')}</Alert>}
-        {profile && (
+        {tab === 'shop' && profile && (
           <form onSubmit={saveProfile} className="mt-1">
             <h3 style={{ marginBottom: 8 }}>{t('marketplacePage.shopProfile')}</h3>
             <div className="grid grid-2">
@@ -178,9 +183,13 @@ export default function Marketplace() {
         )}
       </div>
 
-      <BrandingPanel onToast={showToast} shopUrl={storefrontUrl} />
+      <div className="tabs-row" role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '4px 0 12px' }}>
+        {TABS.map(([k, icon]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn small${tab === k ? '' : ' secondary'}`} onClick={() => setTab(k)}>{icon} {t(`marketplacePage.tab_${k}`)}</button>)}
+      </div>
 
-      <div className="card">
+      {tab === 'shop' && <BrandingPanel onToast={showToast} shopUrl={storefrontUrl} />}
+
+      {tab === 'orders' && <div className="card">
         <h3 style={{ marginBottom: 12 }}>{t('marketplacePage.orders')}</h3>
         <table>
           <thead><tr><th>{t('marketplacePage.customer')}</th><th>{t('marketplacePage.phone')}</th><th>{t('marketplacePage.total')}</th><th>{t('marketplacePage.deliveryAddress')}</th><th>{t('marketplacePage.status')}</th><th>{t('marketplacePage.placed')}</th><th></th></tr></thead>
@@ -206,10 +215,10 @@ export default function Marketplace() {
           </tbody>
         </table>
         {orders.length === 0 && <p className="muted">{t('marketplacePage.noOrdersYet')}</p>}
-      </div>
-      {import.meta.env.VITE_EDITION !== 'desktop' && <CustomerMessages />}
-      <CreditPanel onToast={showToast} />
-      <CouriersPanel couriers={couriers} reload={() => api.get(`/stores/${user.storeId}/couriers`).then((r) => setCouriers(r.data))} onToast={showToast} />
+      </div>}
+      {tab === 'messages' && import.meta.env.VITE_EDITION !== 'desktop' && <CustomerMessages />}
+      {tab === 'credit' && <CreditPanel onToast={showToast} />}
+      {tab === 'delivery' && <CouriersPanel couriers={couriers} reload={() => api.get(`/stores/${user.storeId}/couriers`).then((r) => setCouriers(r.data))} onToast={showToast} />}
 
       {viewing && (
         <Modal title={t('marketplacePage.orderTitle', { ref: viewing.id.slice(0, 8).toUpperCase() })} onClose={() => setViewing(null)}>

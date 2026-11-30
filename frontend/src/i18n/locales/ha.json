@@ -1144,7 +1144,12 @@
     "checkTransfer": "Tura kuɗi — duba asusunka",
     "customerSaysPaid": "Abokin ciniki ya ce ya biya — duba bankinka",
     "moneyReceived": "An karɓi kuɗi",
-    "confirmTransferReceived": "Shin {{total}} ya shiga asusun bankinka? Wannan zai nuna oda an biya."
+    "confirmTransferReceived": "Shin {{total}} ya shiga asusun bankinka? Wannan zai nuna oda an biya.",
+    "tab_orders": "Oda",
+    "tab_messages": "Saƙonni",
+    "tab_shop": "Shafin shago",
+    "tab_credit": "Bashi",
+    "tab_delivery": "Isarwa"
   },
   "storefrontPage": {
     "title": "🛍️ Shago",
@@ -2670,7 +2675,8 @@
     "photoHelp": "Kyamara tana koyon yadda yake, don mai karɓar kuɗi ya iya duba shi ba tare da barcode ba.",
     "looksLike": "Wannan yana kama da {{name}}, wanda yake cikin kayanka. Idan iri ɗaya ne, karɓi sabon kaya maimakon sake ƙara shi.",
     "expiry": "Ranar ƙarewa (zaɓi)",
-    "expiryHelp": "Don abinci, abin sha, magani… Za a sanar da kai kafin ya ƙare."
+    "expiryHelp": "Don abinci, abin sha, magani… Za a sanar da kai kafin ya ƙare.",
+    "photoGallery": "Zaɓi daga hotuna"
   },
   "shopper": {
     "title": "Kasuwar SAFE Stores",

@@ -85,8 +85,12 @@ export default function QuickAddProduct({ storeId, categories = [], defaultUnit 
       <Alert type="error">{error}</Alert>
       <Alert type="success">{done}</Alert>
       <div className="form-group">
-        <label htmlFor="qa-photo" className="btn secondary" style={{ display: 'inline-flex', gap: 6, cursor: 'pointer' }}>📷 {photo ? t('quickAdd.photoRetake') : t('quickAdd.photoTake')}</label>
+        <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <label htmlFor="qa-photo" className="btn secondary" style={{ display: 'inline-flex', gap: 6, cursor: 'pointer' }}>📷 {photo ? t('quickAdd.photoRetake') : t('quickAdd.photoTake')}</label>
+          <label htmlFor="qa-gallery" className="btn secondary" style={{ display: 'inline-flex', gap: 6, cursor: 'pointer' }}>🖼️ {t('quickAdd.photoGallery')}</label>
+        </div>
         <input id="qa-photo" type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => choosePhoto(e.target.files?.[0])} />
+        <input id="qa-gallery" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => choosePhoto(e.target.files?.[0])} />
         {preview && <img src={preview} alt="" style={{ display: 'block', marginTop: 8, maxWidth: 160, maxHeight: 160, borderRadius: 8, objectFit: 'cover' }} />}
         <span className="help-text">{t('quickAdd.photoHelp')}</span>
       </div>
