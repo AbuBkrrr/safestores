@@ -69,7 +69,7 @@ export default function EditProduct({ storeId, product, categories = [], onSaved
           <div className="form-group"><label htmlFor="ep-reorder">{t('editProduct.lowStockAt')}</label><input id="ep-reorder" type="number" inputMode="numeric" min="0" step="1" value={f.reorder} onChange={set('reorder')} /></div>
           <div className="form-group">
             <label htmlFor="ep-photo">📷 {product.image_url ? t('products.changePhoto') : t('products.addPhoto')}</label>
-            <input id="ep-photo" type="file" accept="image/*" capture="environment" onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
+            <input id="ep-photo" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
           </div>
         </div>
         <p className="help-text">{t('editProduct.stockNote')}</p>

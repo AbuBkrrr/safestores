@@ -332,7 +332,7 @@ export default function Products() {
             </tr>
           </thead>
           <tbody>
-            {canPhoto && <tr hidden><td><input ref={photoInput} type="file" accept="image/*" capture="environment" onChange={uploadPhoto} aria-label={t('products.addPhoto')} /></td></tr>}
+            {canPhoto && <tr hidden><td><input ref={photoInput} type="file" accept="image/*" onChange={uploadPhoto} aria-label={t('products.addPhoto')} /></td></tr>}
             {visible.map((p) => (
               <tr key={p.id} style={sel.has(p.id) ? { background: 'var(--primary-light)' } : undefined}>
                 {canDelete && <td><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggleSel(p.id)} aria-label={t('products.selectFor', { name: p.name })} /></td>}

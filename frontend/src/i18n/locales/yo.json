@@ -1144,7 +1144,12 @@
     "checkTransfer": "Ìsanwó báńkì — wo àkáùntì rẹ",
     "customerSaysPaid": "Oníbàárà sọ pé òun ti sanwó — ṣàyẹ̀wò báǹkì rẹ",
     "moneyReceived": "Owó ti dé",
-    "confirmTransferReceived": "Ṣé {{total}} ti dé àkáǹtì báǹkì rẹ? Èyí yóò sàmì sí àṣẹ náà pé a ti sanwó."
+    "confirmTransferReceived": "Ṣé {{total}} ti dé àkáǹtì báǹkì rẹ? Èyí yóò sàmì sí àṣẹ náà pé a ti sanwó.",
+    "tab_orders": "Àṣẹ",
+    "tab_messages": "Ọ̀rọ̀",
+    "tab_shop": "Ojú-ìwé ṣọ́ọ̀bù",
+    "tab_credit": "Àwìn",
+    "tab_delivery": "Ìfijiṣẹ́"
   },
   "storefrontPage": {
     "title": "🛍️ Ilé Ìtajà",
@@ -2670,7 +2675,8 @@
     "photoHelp": "Kámẹ́rà ń kọ́ bí ó ṣe rí, kí olùgbowó lè ṣàyẹ̀wò rẹ̀ láìsí barcode.",
     "looksLike": "Èyí jọ {{name}}, tí ó ti wà nínú àwọn ọjà rẹ. Tí ó bá jẹ́ ọjà kan náà, gba ọjà tuntun dípò kí o tún fi kún.",
     "expiry": "Ọjọ́ ìparí (àṣàyàn)",
-    "expiryHelp": "Fún oúnjẹ, ohun mímu, oògùn… A ó kìlọ̀ fún ọ kí ó tó parí."
+    "expiryHelp": "Fún oúnjẹ, ohun mímu, oògùn… A ó kìlọ̀ fún ọ kí ó tó parí.",
+    "photoGallery": "Yan láti àwòrán"
   },
   "shopper": {
     "title": "Ọjà SAFE Stores",

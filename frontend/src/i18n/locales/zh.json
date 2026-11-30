@@ -1144,7 +1144,12 @@
     "checkTransfer": "银行转账 — 请查看你的账户",
     "customerSaysPaid": "客户表示已付款——请查看银行账户",
     "moneyReceived": "已收到款项",
-    "confirmTransferReceived": "{{total}} 已到账了吗？这会将订单标记为已付款。"
+    "confirmTransferReceived": "{{total}} 已到账了吗？这会将订单标记为已付款。",
+    "tab_orders": "订单",
+    "tab_messages": "消息",
+    "tab_shop": "店铺页面",
+    "tab_credit": "赊账",
+    "tab_delivery": "配送"
   },
   "storefrontPage": {
     "title": "🛍️ 商店",
@@ -2670,7 +2675,8 @@
     "photoHelp": "摄像头会记住它的样子，收银员无需条形码即可扫描。",
     "looksLike": "这看起来像 {{name}}，已在您的产品中。如果是同一商品，请为它入库，而不是再次添加。",
     "expiry": "到期日期（可选）",
-    "expiryHelp": "适用于食品、饮料、药品等，到期前会提醒您。"
+    "expiryHelp": "适用于食品、饮料、药品等，到期前会提醒您。",
+    "photoGallery": "从相册选择"
   },
   "shopper": {
     "title": "SAFE Stores 商城",

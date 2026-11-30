@@ -1144,7 +1144,12 @@
     "checkTransfer": "Nyefe ego — lelee akaụntụ gị",
     "customerSaysPaid": "Onye ahịa kwuru na ọ kwụrụla — lelee ụlọ akụ gị",
     "moneyReceived": "Ego abatala",
-    "confirmTransferReceived": "{{total}} ọ batala n'akaụntụ gị? Nke a ga-egosi na a kwụrụ ụgwọ ọda ahụ."
+    "confirmTransferReceived": "{{total}} ọ batala n'akaụntụ gị? Nke a ga-egosi na a kwụrụ ụgwọ ọda ahụ.",
+    "tab_orders": "Ọda",
+    "tab_messages": "Ozi",
+    "tab_shop": "Ibe ụlọ ahịa",
+    "tab_credit": "Kredit",
+    "tab_delivery": "Nnyefe"
   },
   "storefrontPage": {
     "title": "🛍️ Ụlọ Ahịa",
@@ -2670,7 +2675,8 @@
     "photoHelp": "Igwefoto na-amụta otu o si dị, ka onye na-anata ego nwee ike nyochaa ya na-enweghị barcode.",
     "looksLike": "Nke a yiri {{name}}, nke dị na ngwaahịa gị. Ọ bụrụ otu ihe ahụ, nabata ngwa ọhụrụ kama ịtinye ya ọzọ.",
     "expiry": "Ụbọchị ọ ga-agwụ (nhọrọ)",
-    "expiryHelp": "Maka nri, ihe ọṅụṅụ, ọgwụ… A ga-adọ gị aka ná ntị tupu ọ gwụ."
+    "expiryHelp": "Maka nri, ihe ọṅụṅụ, ọgwụ… A ga-adọ gị aka ná ntị tupu ọ gwụ.",
+    "photoGallery": "Họrọ na foto"
   },
   "shopper": {
     "title": "Ahịa SAFE Stores",
