@@ -6,11 +6,19 @@ RUN npm ci
 COPY web/ ./
 RUN npx vite build --outDir /app/public
 
+# Server packages. better-sqlite3 is compiled when no ready-made build fits,
+# so the compiler tools live only in this stage.
+FROM node:22-bookworm-slim AS deps
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
 FROM node:22-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production PORT=4100 DATA_DIR=/data WEB_DIR=/app/public
-COPY server/package.json server/package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=deps /app/node_modules ./node_modules
+COPY server/package.json ./
 COPY server/src ./src
 COPY --from=web /app/public ./public
 RUN mkdir -p /data /backups && chown -R node:node /data /backups
