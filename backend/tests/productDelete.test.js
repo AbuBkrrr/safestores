@@ -65,3 +65,20 @@ describe('Simple add and edit', () => {
     expect(Number(p.selling_price)).toBe(600);
   });
 });
+
+describe('Owner sets store room / shelf quantities', () => {
+  it('saves the difference as adjustments; cashiers cannot', async () => {
+    const { store, token } = await createActiveStoreWithAdmin();
+    const p = await createProduct(store.id, { sku: `ST-${Date.now()}` });
+    const r = await request().put(`/api/stores/${store.id}/products/${p.id}/stock`).set(A(token)).send({ backroomQty: 12, shelfQty: 5 });
+    expect(r.status).toBe(200);
+    expect([Number(r.body.backroom_qty), Number(r.body.shelf_qty)]).toEqual([12, 5]);
+    const down = await request().put(`/api/stores/${store.id}/products/${p.id}/stock`).set(A(token)).send({ shelfQty: 2 });
+    expect([Number(down.body.backroom_qty), Number(down.body.shelf_qty)]).toEqual([12, 2]);
+    const { rows } = await pool.query("SELECT type, quantity FROM stock_movements WHERE product_id = $1 AND note LIKE 'Stock set%' ORDER BY created_at", [p.id]);
+    expect(rows.map((x) => [x.type, Number(x.quantity)])).toEqual([['backroom_adjustment', -8], ['adjustment', 5], ['adjustment', -3]]); // the sample product starts with 20 in the store room
+    expect((await request().put(`/api/stores/${store.id}/products/${p.id}/stock`).set(A(token)).send({ shelfQty: -1 })).status).toBe(400);
+    const cashier = await createUser(store.id, { role: 'cashier' });
+    expect((await request().put(`/api/stores/${store.id}/products/${p.id}/stock`).set(A(tokenFor(cashier))).send({ shelfQty: 9 })).status).toBe(403);
+  });
+});

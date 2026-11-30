@@ -347,7 +347,8 @@
     "addProduct": "Ƙara kaya",
     "allDetailsForm": "Duk bayanai (dogon fom)",
     "edit": "Gyara",
-    "saved": "An ajiye"
+    "saved": "An ajiye",
+    "tapToEdit": "Taɓa don gyara"
   },
   "stockArrivalPage": {
     "title": "Isowar Kaya",
@@ -2901,6 +2902,11 @@
     "title": "Gyara {{name}}",
     "lowStockAt": "Sanar da ni idan adadi ya ragu zuwa",
     "stockNote": "Ana canza adadi ta karɓar kaya ko ƙidaya, ba a nan ba.",
-    "save": "Ajiye canje-canje"
+    "save": "Ajiye canje-canje",
+    "location": "Wuri",
+    "locationPh": "misali Layi 3, shiryayyen sama",
+    "backroom": "A ɗakin ajiya",
+    "shelf": "A kan shiryayye",
+    "stockNote2": "Canza adadi a nan ana ajiye shi a matsayin gyaran kaya, don tarihin kaya ya kasance daidai."
   }
 }

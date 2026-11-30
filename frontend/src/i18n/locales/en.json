@@ -347,7 +347,8 @@
     "addProduct": "Add product",
     "allDetailsForm": "All details (long form)",
     "edit": "Edit",
-    "saved": "Saved"
+    "saved": "Saved",
+    "tapToEdit": "Tap to edit"
   },
   "stockArrivalPage": {
     "title": "Stock Arrival",
@@ -2901,6 +2902,11 @@
     "title": "Edit {{name}}",
     "lowStockAt": "Warn me when stock is down to",
     "stockNote": "Stock is changed by receiving stock or a stock count, not here.",
-    "save": "Save changes"
+    "save": "Save changes",
+    "location": "Location",
+    "locationPh": "e.g. Aisle 3, top shelf",
+    "backroom": "In the store room",
+    "shelf": "On the shelf",
+    "stockNote2": "Changing a quantity here is saved as a stock adjustment, so the stock history stays correct."
   }
 }

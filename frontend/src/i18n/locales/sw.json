@@ -347,7 +347,8 @@
     "addProduct": "Ongeza bidhaa",
     "allDetailsForm": "Maelezo yote (fomu ndefu)",
     "edit": "Hariri",
-    "saved": "Imehifadhiwa"
+    "saved": "Imehifadhiwa",
+    "tapToEdit": "Gusa kuhariri"
   },
   "stockArrivalPage": {
     "title": "Uwasili wa Bidhaa",
@@ -2901,6 +2902,11 @@
     "title": "Hariri {{name}}",
     "lowStockAt": "Nijulishe hisa ikifika",
     "stockNote": "Hisa hubadilishwa kwa kupokea bidhaa au kuhesabu, si hapa.",
-    "save": "Hifadhi mabadiliko"
+    "save": "Hifadhi mabadiliko",
+    "location": "Mahali",
+    "locationPh": "mf. Njia 3, rafu ya juu",
+    "backroom": "Stoo",
+    "shelf": "Kwenye rafu",
+    "stockNote2": "Kubadilisha idadi hapa huhifadhiwa kama marekebisho ya hisa, ili historia ya hisa ibaki sahihi."
   }
 }

@@ -347,7 +347,8 @@
     "addProduct": "Ajouter un produit",
     "allDetailsForm": "Tous les détails (formulaire complet)",
     "edit": "Modifier",
-    "saved": "Enregistré"
+    "saved": "Enregistré",
+    "tapToEdit": "Toucher pour modifier"
   },
   "stockArrivalPage": {
     "title": "Réception de stock",
@@ -2901,6 +2902,11 @@
     "title": "Modifier {{name}}",
     "lowStockAt": "M'avertir quand le stock descend à",
     "stockNote": "Le stock change par réception ou inventaire, pas ici.",
-    "save": "Enregistrer"
+    "save": "Enregistrer",
+    "location": "Emplacement",
+    "locationPh": "ex. Allée 3, étagère du haut",
+    "backroom": "En réserve",
+    "shelf": "En rayon",
+    "stockNote2": "Changer une quantité ici est enregistré comme un ajustement de stock, l'historique reste juste."
   }
 }

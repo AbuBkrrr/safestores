@@ -347,7 +347,8 @@
     "addProduct": "Fi ọjà kún",
     "allDetailsForm": "Gbogbo àlàyé (fọ́ọ̀mù gígùn)",
     "edit": "Ṣàtúnṣe",
-    "saved": "A ti fi pamọ́"
+    "saved": "A ti fi pamọ́",
+    "tapToEdit": "Tẹ láti ṣàtúnṣe"
   },
   "stockArrivalPage": {
     "title": "Ìdé Ọjà",
@@ -2901,6 +2902,11 @@
     "title": "Ṣàtúnṣe {{name}}",
     "lowStockAt": "Kìlọ̀ fún mi nígbà tí ọjà bá dínkù sí",
     "stockNote": "A ń yí iye ọjà padà nípa gbígba ọjà tàbí kíka ọjà, kì í ṣe níbí.",
-    "save": "Fi àyípadà pamọ́"
+    "save": "Fi àyípadà pamọ́",
+    "location": "Ibi",
+    "locationPh": "bí Ọ̀nà 3, pẹpẹ òkè",
+    "backroom": "Nínú yàrá ìpamọ́",
+    "shelf": "Lórí pẹpẹ",
+    "stockNote2": "Yíyí iye padà níbí ni a fi pamọ́ bí àtúnṣe ọjà, kí ìtàn ọjà lè péye."
   }
 }
