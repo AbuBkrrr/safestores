@@ -2907,6 +2907,8 @@
     "locationPh": "e.g. Aisle 3, top shelf",
     "backroom": "In the store room",
     "shelf": "On the shelf",
-    "stockNote2": "Changing a quantity here is saved as a stock adjustment, so the stock history stays correct."
+    "stockNote2": "Changing a quantity here is saved as a stock adjustment, so the stock history stays correct.",
+    "photoOffline": "Saved. The photo will need the internet: add it again when you are back online.",
+    "photoFailed": "The changes were saved, but the photo could not be uploaded. Try the photo again."
   }
 }

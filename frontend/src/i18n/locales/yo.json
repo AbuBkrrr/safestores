@@ -2907,6 +2907,8 @@
     "locationPh": "bí Ọ̀nà 3, pẹpẹ òkè",
     "backroom": "Nínú yàrá ìpamọ́",
     "shelf": "Lórí pẹpẹ",
-    "stockNote2": "Yíyí iye padà níbí ni a fi pamọ́ bí àtúnṣe ọjà, kí ìtàn ọjà lè péye."
+    "stockNote2": "Yíyí iye padà níbí ni a fi pamọ́ bí àtúnṣe ọjà, kí ìtàn ọjà lè péye.",
+    "photoOffline": "A ti fi pamọ́. Fọ́tò nílò íntánẹ́ẹ̀tì: fi kún un padà nígbà tí o bá padà sórí ayélujára.",
+    "photoFailed": "A ti fi àyípadà pamọ́, ṣùgbọ́n fọ́tò kò gòkè. Tún fọ́tò gbìyànjú."
   }
 }
