@@ -769,3 +769,8 @@ td { min-width: 0; }
   .card td, .card th { padding: 10px 12px; }
   .card td { min-width: 72px; }
 }
+
+/* Tap a value in the products table to edit it (owner / manager). */
+.editable-cell { cursor: pointer; border-bottom: 1px dashed var(--primary); }
+td.editable-cell { border-bottom: 1px solid var(--line); text-decoration: underline dotted var(--primary); text-underline-offset: 4px; }
+.editable-cell:hover { color: var(--primary); }

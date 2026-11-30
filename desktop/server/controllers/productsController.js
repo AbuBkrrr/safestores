@@ -266,4 +266,31 @@ function bulkDeleteProducts(req, res) {
   res.json({ deleted: 0, archived, notFound: ids.length - archived });
 }
 
-module.exports = { bulkDeleteProducts, setPromo, moveToShelf, listProducts, createProduct, updateProduct, deleteProduct, restoreProduct, setProductPhoto, removeProductPhoto, bulkMarkup };
+function setStock(req, res) {
+  const { storeId, productId } = req.params;
+  const want = {};
+  for (const [k, area] of [['backroomQty', 'backroom'], ['shelfQty', 'shelf']]) {
+    if (req.body?.[k] === undefined || req.body[k] === '' || req.body[k] === null) continue;
+    const n = Number(req.body[k]);
+    if (!Number.isFinite(n) || n < 0) return res.status(400).json({ error: 'Quantities must be 0 or more' });
+    want[area] = Math.round(n * 1000) / 1000;
+  }
+  if (!Object.keys(want).length) return res.status(400).json({ error: 'Nothing to change' });
+  if (!db.prepare('SELECT 1 FROM products WHERE id = ? AND store_id = ?').get(productId, storeId)) return res.status(404).json({ error: 'Product not found' });
+  db.transaction(() => {
+    require('../utils/stockMath').recomputeProductQuantities(db, productId); // start from the stock history
+    const p = db.prepare('SELECT backroom_qty, shelf_qty FROM products WHERE id = ?').get(productId);
+    for (const [area, type, col] of [['backroom', 'backroom_adjustment', 'backroom_qty'], ['shelf', 'adjustment', 'shelf_qty']]) {
+      if (want[area] === undefined) continue;
+      const diff = Math.round((want[area] - Number(p[col])) * 1000) / 1000;
+      if (diff) db.prepare('INSERT INTO stock_movements (id, store_id, product_id, type, quantity, note, performed_by) VALUES (?,?,?,?,?,?,?)')
+        .run(crypto.randomUUID(), storeId, productId, type, diff, String(req.body?.note || 'Stock set by the owner/manager').slice(0, 200), req.user.sub);
+    }
+    require('../utils/stockMath').recomputeProductQuantities(db, productId);
+  })();
+  const product = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
+  emitToStore(storeId, 'product:updated', product);
+  res.json(product);
+}
+
+module.exports = { setStock, bulkDeleteProducts, setPromo, moveToShelf, listProducts, createProduct, updateProduct, deleteProduct, restoreProduct, setProductPhoto, removeProductPhoto, bulkMarkup };

@@ -219,6 +219,7 @@ router.get('/inquiries', requireRole('admin', 'manager', 'marketplace_manager', 
 router.post('/inquiries/:id/reply', requireRole('admin', 'manager', 'marketplace_manager', 'cashier'), require('../controllers/shopperController').storeReply);
 router.put('/products/:productId/promo', requireRole('admin', 'manager'), productsCtrl.setPromo);
 router.post('/products/markup', requireRole('admin', 'manager'), productsCtrl.bulkMarkup);
+router.put('/products/:productId/stock', requireRole('admin', 'manager'), productsCtrl.setStock);
 router.put('/products/:productId', requireRole('admin', 'manager'), productsCtrl.updateProduct);
 // Item photos: owner, managers and the store-room / shelf managers.
 router.post('/products/:productId/photo', requireRole('admin', 'manager', 'store_manager', 'shelf_manager'), upload.single('photo'), productsCtrl.setProductPhoto);

@@ -347,7 +347,8 @@
     "addProduct": "Tinye ngwaahịa",
     "allDetailsForm": "Nkọwa niile (fọm ogologo)",
     "edit": "Dezie",
-    "saved": "Echekwala"
+    "saved": "Echekwala",
+    "tapToEdit": "Pịa ka idezie"
   },
   "stockArrivalPage": {
     "title": "Ngwaahịa Bịara",
@@ -2901,6 +2902,11 @@
     "title": "Dezie {{name}}",
     "lowStockAt": "Gwa m mgbe ngwa fọdụrụ ruo",
     "stockNote": "A na-agbanwe ngwa site na ịnata ngwa ma ọ bụ ịgụ ngwa, ọ bụghị ebe a.",
-    "save": "Chekwaa mgbanwe"
+    "save": "Chekwaa mgbanwe",
+    "location": "Ebe",
+    "locationPh": "dịka Ụzọ 3, shelf elu",
+    "backroom": "N'ụlọ nchekwa",
+    "shelf": "N'elu shelf",
+    "stockNote2": "Ịgbanwe ọnụọgụ ebe a na-echekwa ya dịka mgbanwe ngwa, ka akụkọ ngwa bụrụ eziokwu."
   }
 }

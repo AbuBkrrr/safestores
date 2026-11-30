@@ -397,4 +397,40 @@ async function bulkDeleteProducts(req, res) {
   } finally { client.release(); }
 }
 
-module.exports = { setPromo, moveToShelf, listProducts, createProduct, updateProduct, deleteProduct, restoreProduct, setProductPhoto, removeProductPhoto, bulkMarkup, bulkDeleteProducts };
+// PUT /api/stores/:storeId/products/:productId/stock  { backroomQty?, shelfQty? }
+// The owner sets how many are in the store room / on the shelf. Stock is a
+// record of movements, so the difference is saved as an adjustment.
+async function setStock(req, res) {
+  const { storeId, productId } = req.params;
+  const want = {};
+  for (const [k, area] of [['backroomQty', 'backroom'], ['shelfQty', 'shelf']]) {
+    if (req.body?.[k] === undefined || req.body[k] === '' || req.body[k] === null) continue;
+    const n = Number(req.body[k]);
+    if (!Number.isFinite(n) || n < 0) return res.status(400).json({ error: 'Quantities must be 0 or more' });
+    want[area] = Math.round(n * 1000) / 1000;
+  }
+  if (!Object.keys(want).length) return res.status(400).json({ error: 'Nothing to change' });
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query('SELECT id FROM products WHERE id = $1 AND store_id = $2 FOR UPDATE', [productId, storeId]);
+    if (!found.rows[0]) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Product not found' }); }
+    // Start from what the stock history says, so the adjustment lands exactly.
+    await require('../utils/stockMath').recomputeProductQuantities(client, productId);
+    const { rows } = await client.query('SELECT backroom_qty, shelf_qty FROM products WHERE id = $1', [productId]);
+    const note = String(req.body?.note || 'Stock set by the owner/manager').slice(0, 200);
+    for (const [area, type, col] of [['backroom', 'backroom_adjustment', 'backroom_qty'], ['shelf', 'adjustment', 'shelf_qty']]) {
+      if (want[area] === undefined) continue;
+      const diff = Math.round((want[area] - Number(rows[0][col])) * 1000) / 1000;
+      if (diff) await client.query('INSERT INTO stock_movements (store_id, product_id, type, quantity, note, performed_by) VALUES ($1,$2,$3,$4,$5,$6)', [storeId, productId, type, diff, note, req.user.sub]);
+    }
+    await require('../utils/stockMath').recomputeProductQuantities(client, productId);
+    const product = (await client.query('SELECT * FROM products WHERE id = $1', [productId])).rows[0];
+    await client.query('COMMIT');
+    logActivity(req, { storeId, action: 'product.stock_set', entityType: 'product', entityId: productId, details: want });
+    try { emitToStore(storeId, 'product:updated', product); } catch { /* */ }
+    res.json(product);
+  } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
+}
+
+module.exports = { setStock, setPromo, moveToShelf, listProducts, createProduct, updateProduct, deleteProduct, restoreProduct, setProductPhoto, removeProductPhoto, bulkMarkup, bulkDeleteProducts };

@@ -347,7 +347,8 @@
     "addProduct": "添加产品",
     "allDetailsForm": "全部详情（完整表单）",
     "edit": "编辑",
-    "saved": "已保存"
+    "saved": "已保存",
+    "tapToEdit": "点击编辑"
   },
   "stockArrivalPage": {
     "title": "到货入库",
@@ -2901,6 +2902,11 @@
     "title": "编辑 {{name}}",
     "lowStockAt": "库存降到多少时提醒我",
     "stockNote": "库存通过入库或盘点更改，不在此处修改。",
-    "save": "保存更改"
+    "save": "保存更改",
+    "location": "位置",
+    "locationPh": "例如：3号通道，上层货架",
+    "backroom": "库房",
+    "shelf": "货架上",
+    "stockNote2": "在此更改数量会记录为库存调整，库存记录保持准确。"
   }
 }

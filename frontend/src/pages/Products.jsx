@@ -181,6 +181,8 @@ export default function Products() {
     load();
   };
 
+  // Owners/managers tap a value (category, price, stock) to change it.
+  const editable = (p) => (canPrice && !p.archived_at ? { onClick: () => setEditing(p), className: 'editable-cell', title: t('products.tapToEdit') } : {});
   const visible = products.filter((p) => {
     const q = query.trim().toLowerCase();
     return !q || [p.name, p.sku, p.barcode, p.category, p.variant_label].some((v) => v && String(v).toLowerCase().includes(q));
@@ -369,7 +371,7 @@ export default function Products() {
                   )}
                 </td>
                 {!simple && <td><span className="code-chip">{p.sku}</span>{p.barcode && p.barcode !== p.sku && <div className="muted" style={{ fontSize: 11 }}>{p.barcode}</div>}</td>}
-                <td>{p.category || '—'}</td>
+                <td {...editable(p)}>{p.category || '—'}</td>
                 {!simple && <td>
                   <input
                     placeholder={t('products.notSet')}
@@ -381,14 +383,14 @@ export default function Products() {
                 </td>}
                 {canPrice && <td>{formatCurrency(p.cost_price)}</td>}
                 <td>
-                  {formatCurrency(p.selling_price)}
+                  <span {...editable(p)}>{formatCurrency(p.selling_price)}</span>
                   {p.on_sale && <div className="small"><span className="badge active">{p.promo_label || t('promo.onSale')}</span> <s className="muted">{formatCurrency(p.regular_price)}</s></div>}
                   {canPrice && !p.archived_at && <div><button type="button" className="link-btn small" onClick={() => setPromoFor(p)}>🏷️ {p.on_sale ? t('promo.edit') : t('promo.button')}</button></div>}
                 </td>
-                <td>{p.backroom_qty}{canShelf && Number(p.backroom_qty) > 0 && !p.archived_at && (
+                <td><span {...editable(p)}>{p.backroom_qty}</span>{canShelf && Number(p.backroom_qty) > 0 && !p.archived_at && (
                   <div><button type="button" className="btn small" style={{ marginTop: 4 }} onClick={() => toShelf([p.id])}>➜ {t('products.toShelf')}</button></div>
                 )}</td>
-                <td>{p.shelf_qty}</td>
+                <td {...editable(p)}>{p.shelf_qty}</td>
                 {!simple && canPrice && <td>{formatCurrency(p.stock_value)}</td>}
                 <td>
                   {canPrice && !p.archived_at && <button className="btn small secondary" style={{ whiteSpace: 'nowrap', marginRight: 6 }} onClick={() => setEditing(p)}>✏️ {t('products.edit')}</button>}
