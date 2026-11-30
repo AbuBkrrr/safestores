@@ -44,10 +44,13 @@ export default function EditProduct({ storeId, product, categories = [], onSaved
       if (f.shelf !== '' && Number(f.shelf) !== (Number(product.shelf_qty) || 0)) stock.shelfQty = Number(f.shelf);
       if (Object.keys(stock).length) saved = (await api.put(`/stores/${storeId}/products/${product.id}/stock`, stock)).data || saved;
       if (photo) {
-        const fd = new FormData(); fd.append('photo', photo);
-        saved = (await api.post(`/stores/${storeId}/products/${product.id}/photo`, fd)).data || saved;
-        const look = await lookOfFile(photo).catch(() => null);
-        if (look) api.post(`/stores/${storeId}/products/${product.id}/looks`, { sig: packLook(look) }).catch(() => {});
+        // A photo needs a connection; the rest of the edit is already saved (or queued).
+        try {
+          const fd = new FormData(); fd.append('photo', photo);
+          saved = (await api.post(`/stores/${storeId}/products/${product.id}/photo`, fd)).data || saved;
+          const look = await lookOfFile(photo).catch(() => null);
+          if (look) api.post(`/stores/${storeId}/products/${product.id}/looks`, { sig: packLook(look) }).catch(() => {});
+        } catch { if (!navigator.onLine) alert(t('editProduct.photoOffline')); else throw new Error(t('editProduct.photoFailed')); }
       }
       onSaved?.(saved);
     } catch (err) {

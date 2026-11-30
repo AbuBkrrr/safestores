@@ -2907,6 +2907,8 @@
     "locationPh": "misali Layi 3, shiryayyen sama",
     "backroom": "A ɗakin ajiya",
     "shelf": "A kan shiryayye",
-    "stockNote2": "Canza adadi a nan ana ajiye shi a matsayin gyaran kaya, don tarihin kaya ya kasance daidai."
+    "stockNote2": "Canza adadi a nan ana ajiye shi a matsayin gyaran kaya, don tarihin kaya ya kasance daidai.",
+    "photoOffline": "An ajiye. Hoton yana bukatar intanet: sake ƙara shi idan ka dawo kan layi.",
+    "photoFailed": "An ajiye canje-canje, amma ba a ɗora hoton ba. Sake gwada hoton."
   }
 }

@@ -53,7 +53,9 @@ api.interceptors.request.use((config) => {
 // return into the store room, new service jobs and production runs (client
 // id). Taking money on a job stays online-only so a replay can never charge twice.
 const QUEUEABLE_WRITE = /\/(arrivals|movements|audits|products|images|receipts|orders(\/[^/]+\/(items|pay|cancel|discount))?|cycle-counts|shifts(\/[^/]+\/close)?|handovers(\/[^/]+\/receive)?|exit-check\/[^/]+(\/returns)?|returns\/[^/]+\/receive|jobs|production\/runs)$/;
-const QUEUEABLE_PUT_DELETE = /\/products\/[^/]+$/;
+// Product edits and setting its store room / shelf quantities (an absolute
+// target, so replaying it later lands on the same numbers).
+const QUEUEABLE_PUT_DELETE = /\/products\/[^/]+(\/stock)?$/;
 // `images/:id` was missing here — deleting a captured photo while offline
 // (a stockroom with poor signal is exactly where this gets used) just
 // threw an unhandled network error instead of queuing, since Camera.jsx's

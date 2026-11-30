@@ -2907,6 +2907,8 @@
     "locationPh": "ex. Allée 3, étagère du haut",
     "backroom": "En réserve",
     "shelf": "En rayon",
-    "stockNote2": "Changer une quantité ici est enregistré comme un ajustement de stock, l'historique reste juste."
+    "stockNote2": "Changer une quantité ici est enregistré comme un ajustement de stock, l'historique reste juste.",
+    "photoOffline": "Enregistré. La photo nécessite Internet : ajoutez-la de nouveau une fois en ligne.",
+    "photoFailed": "Modifications enregistrées, mais la photo n'a pas pu être envoyée. Réessayez la photo."
   }
 }

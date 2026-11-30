@@ -2907,6 +2907,8 @@
     "locationPh": "mf. Njia 3, rafu ya juu",
     "backroom": "Stoo",
     "shelf": "Kwenye rafu",
-    "stockNote2": "Kubadilisha idadi hapa huhifadhiwa kama marekebisho ya hisa, ili historia ya hisa ibaki sahihi."
+    "stockNote2": "Kubadilisha idadi hapa huhifadhiwa kama marekebisho ya hisa, ili historia ya hisa ibaki sahihi.",
+    "photoOffline": "Imehifadhiwa. Picha inahitaji intaneti: iongeze tena ukirudi mtandaoni.",
+    "photoFailed": "Mabadiliko yamehifadhiwa, lakini picha haikupakiwa. Jaribu picha tena."
   }
 }

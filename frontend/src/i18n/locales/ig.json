@@ -2907,6 +2907,8 @@
     "locationPh": "dịka Ụzọ 3, shelf elu",
     "backroom": "N'ụlọ nchekwa",
     "shelf": "N'elu shelf",
-    "stockNote2": "Ịgbanwe ọnụọgụ ebe a na-echekwa ya dịka mgbanwe ngwa, ka akụkọ ngwa bụrụ eziokwu."
+    "stockNote2": "Ịgbanwe ọnụọgụ ebe a na-echekwa ya dịka mgbanwe ngwa, ka akụkọ ngwa bụrụ eziokwu.",
+    "photoOffline": "Echekwala. Foto chọrọ ịntanetị: tinye ya ọzọ mgbe ị laghachiri n'ịntanetị.",
+    "photoFailed": "Echekwala mgbanwe, mana enweghị ike ibugo foto. Nwaa foto ọzọ."
   }
 }
