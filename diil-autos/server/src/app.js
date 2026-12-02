@@ -14,6 +14,13 @@ app.use('/api/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standa
 app.use('/api/auth/2fa', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/setup', rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false }));
 app.get('/health', (req, res) => res.json({ ok: true }));
+// App downloads: the newest Android app and Windows installer, built by GitHub Actions ("DiiL Autos apps").
+const DOWNLOADS = { android: 'DiiL-Autos-Android.apk', windows: 'DiiL-Autos-Windows.exe' };
+app.get('/download/:what', (req, res) => {
+  const f = DOWNLOADS[req.params.what];
+  if (!f) return res.status(404).send('Not found');
+  res.redirect(302, `${process.env.DOWNLOAD_BASE || 'https://github.com/AbuBkrrr/safestores/releases/download/diil-autos-apps'}/${f}`);
+});
 app.use('/api/public', rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false }), require('./public'));
 app.use('/api', require('./api'));
 

@@ -1,0 +1,9 @@
+{
+  "name": "diil-autos-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DiiL Autos for Android: the workshop app (diilautos.com.ng) as an installable app",
+  "scripts": { "sync": "npx cap sync android" },
+  "dependencies": { "@capacitor/android": "^6.1.2", "@capacitor/core": "^6.1.2" },
+  "devDependencies": { "@capacitor/cli": "^6.1.2" }
+}

@@ -1,0 +1,16 @@
+{
+  "appId": "ng.com.diilautos.app",
+  "appName": "DiiL Autos",
+  "webDir": "www",
+  "server": {
+    "url": "https://diilautos.com.ng/home",
+    "allowNavigation": [
+      "diilautos.com.ng"
+    ],
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0b4fd6"
+  },
+  "appendUserAgent": "DiiLAutosApp"
+}
