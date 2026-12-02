@@ -216,7 +216,13 @@ function Backups() {
 
 export default function App() {
   const u = me(); const authed = !!u;
-  useEffect(() => { if (authed) get('/me').then((x) => setSession(token(), { ...me(), ...x })).catch(() => {}); }, [authed]);
+  useEffect(() => {
+    if (!authed) return;
+    get('/me').then((x) => {
+      const was = me(); setSession(token(), { ...was, ...x });
+      if (!!(x.email_required && !x.email_verified) !== !!(was?.email_required && !was?.email_verified)) window.location.reload(); // email settings changed since sign-in
+    }).catch(() => {});
+  }, [authed]);
   if (authed && u.email_required && !u.email_verified) return <Routes><Route path="/login" element={<Login />} /><Route path="*" element={<EmailGate />} /></Routes>;
   return (<Routes>
     <Route path="/login" element={<Login />} />

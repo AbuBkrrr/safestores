@@ -50,7 +50,7 @@ r.post('/me/email', wrap((req, res) => {
   res.json(userView(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)));
 }));
 r.use((req, res, next) => (emailRequired() && !req.user.email_verified
-  ? res.status(403).json({ error: 'Confirm your email address first', code: 'EMAIL_UNVERIFIED' }) : next()));
+  ? res.status(403).json({ error: 'Confirm your own staff email first (sign out and back in to get the code)', code: 'EMAIL_UNVERIFIED' }) : next()));
 
 // ---------------------------------------------------------------- staff
 r.get('/users', (req, res) => res.json(db.prepare(`SELECT id, name, ${req.user.role === 'owner' ? 'phone, email, email_verified, ' : ''}role, active, created_at FROM users ORDER BY name`).all()));
