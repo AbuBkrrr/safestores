@@ -15,7 +15,7 @@ export function Jobs() {
     <SearchBox q={q} setQ={setQ} placeholder="Search job number, plate, VIN, customer…" />
     <Err e={error} />{data?._offline && <div className="warn">Offline: last saved list.</div>}
     <div className="list">{(data || []).map((j) => <Link key={j.id} className="item" to={`/jobs/${j.id}`}>
-      <span><b>{j.number}</b> · {vehicleName(j)} {j.plate && <span className="muted">{j.plate}</span>}<div className="small muted">{j.customer_name} · {j.complaint?.slice(0, 80)}</div></span>
+      <span><b>{j.number}</b> · {vehicleName(j)} {j.plate && <span className="muted">{j.plate}</span>}<div className="small muted">{[j.customer_name, j.complaint?.slice(0, 80)].filter(Boolean).join(' · ')}</div></span>
       <span style={{ textAlign: 'right' }}><Chip status={j.status} /><div className="small muted">{j.bay || ''} {j.technician_name && `· ${j.technician_name}`}</div></span></Link>)}
       {data && !data.length && <p className="muted">No jobs.</p>}</div></div>);
 }
@@ -37,7 +37,7 @@ export function Vehicle() {
   return (<>
     <div className="card"><h1>{v.kind === 'device' ? '🔌' : '🚗'} {vehicleName(v)}</h1>
       <p>{[v.plate, v.vin && `VIN ${v.vin}`, v.color, v.engine, v.serial_number && `S/N ${v.serial_number}`].filter(Boolean).join(' · ')}</p>
-      <p>Owner: <Link to={`/customers/${v.customer_id}`}>{v.customer_name}</Link> · {v.customer_phone}</p></div>
+      {v.customer_name && <p>Owner: <Link to={`/customers/${v.customer_id}`}>{v.customer_name}</Link> · {v.customer_phone}</p>}</div>
     <div className="card list"><h2>Repair history</h2>{v.jobs.map((j) => <Link key={j.id} className="item" to={`/jobs/${j.id}`}><span><b>{j.number}</b> · {j.complaint?.slice(0, 90)}</span><span><Chip status={j.status} /> <span className="small muted">{when(j.created_at)}</span></span></Link>)}</div>
     <div className="card"><h2>🧠 Brainbox records</h2>{v.ecu.length ? v.ecu.map((e) => <div key={e.id} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
       <b>{e.operation}</b> · {[e.ecu_type, e.part_number, e.sw_version && `SW ${e.sw_version}`, e.tool].filter(Boolean).join(' · ')} <span className="small muted">({e.job_number}, {when(e.created_at)})</span>

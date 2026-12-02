@@ -137,3 +137,19 @@ test('the whole hand-over chain with emails', async () => {
   await api.post('/api/notifications/read').set(C).send({});
   assert.equal((await api.get('/api/notifications').set(C)).body.unread, 0);
 });
+
+test('technicians see the car, not the customer or the money', async () => {
+  const api = request(app);
+  const { db } = require('../src/db');
+  const tech = db.prepare("SELECT id FROM users WHERE role = 'technician'").get();
+  const T = { Authorization: `Bearer ${require('../src/secure').sign({ id: tech.id, role: 'technician', name: 't' })}` };
+  const job = db.prepare('SELECT id FROM jobs LIMIT 1').get();
+  const j = (await api.get(`/api/jobs/${job.id}`).set(T)).body;
+  for (const k of ['customer_name', 'customer_phone', 'customer_email', 'total', 'balance', 'release_code']) assert.equal(j[k], undefined, k);
+  assert.deepEqual(j.items, []); assert.deepEqual(j.payments, []);
+  assert.ok(j.make);
+  assert.equal((await api.get('/api/jobs').set(T)).body[0].customer_name, undefined);
+  assert.equal((await api.get('/api/customers').set(T)).status, 403);
+  assert.equal((await api.get('/api/stock').set(T)).body[0].price, undefined);
+  assert.equal((await api.get('/api/stock/receipts').set(T)).status, 403);
+});
