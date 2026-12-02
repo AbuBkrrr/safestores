@@ -53,7 +53,7 @@ r.use((req, res, next) => (emailRequired() && !req.user.email_verified
   ? res.status(403).json({ error: 'Confirm your own staff email first (sign out and back in to get the code)', code: 'EMAIL_UNVERIFIED' }) : next()));
 
 // ---------------------------------------------------------------- staff
-r.get('/users', (req, res) => res.json(db.prepare(`SELECT id, name, ${req.user.role === 'owner' ? 'phone, email, email_verified, ' : ''}role, active, created_at FROM users ORDER BY name`).all()));
+r.get('/users', (req, res) => res.json(db.prepare(`SELECT id, name, ${req.user.role === 'owner' ? 'phone, email, email_verified, ' : ''}role, active, created_at FROM users WHERE deleted_at IS NULL ORDER BY name`).all()));
 r.post('/users', allow('owner'), wrap((req, res) => {
   const { name, phone, role, password } = req.body || {};
   if (!S(name) || !S(phone) || !STAFF.includes(role) || String(password || '').length < 8) return res.status(400).json({ error: 'Name, phone, role and a password of at least 8 characters are needed' });
@@ -64,8 +64,20 @@ r.post('/users', allow('owner'), wrap((req, res) => {
   res.status(201).json({ id });
 }));
 r.patch('/users/:id', allow('owner'), wrap((req, res) => {
-  const { role, active, password } = req.body || {};
+  const { role, active, password, name, phone, email } = req.body || {};
+  const target = db.prepare('SELECT * FROM users WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
+  if (!target) return res.status(404).json({ error: 'Staff not found' });
   if (req.params.id === req.user.id && (active === false || (role && role !== 'owner'))) return res.status(400).json({ error: 'You cannot remove your own owner access' });
+  if (name !== undefined) { if (!S(name, 120)) return res.status(400).json({ error: 'Name is needed' }); db.prepare('UPDATE users SET name = ? WHERE id = ?').run(S(name, 120), target.id); }
+  if (phone !== undefined) {
+    if (!S(phone, 40)) return res.status(400).json({ error: 'Phone is needed' });
+    if (db.prepare('SELECT 1 FROM users WHERE phone = ? AND id <> ?').get(S(phone, 40), target.id)) return res.status(409).json({ error: 'That phone number already has an account' });
+    db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(S(phone, 40), target.id);
+  }
+  if (email !== undefined) { // a new address must be confirmed again by that person
+    const em = S(email, 160)?.toLowerCase() || null;
+    if (em !== target.email) db.prepare('UPDATE users SET email = ?, email_verified = 0 WHERE id = ?').run(em, target.id);
+  }
   if (role && !STAFF.includes(role)) return res.status(400).json({ error: 'Unknown role' });
   if (role) db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, req.params.id);
   if (active !== undefined) db.prepare('UPDATE users SET active = ? WHERE id = ?').run(active ? 1 : 0, req.params.id);
@@ -74,6 +86,20 @@ r.patch('/users/:id', allow('owner'), wrap((req, res) => {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(password, 10), req.params.id);
   }
   audit(req.user.id, 'user.changed', 'user', req.params.id);
+  res.json({ ok: true });
+}));
+// Remove a staff member: they can no longer sign in and leave the list; their past work keeps their name.
+r.delete('/users/:id', allow('owner'), wrap((req, res) => {
+  const u = db.prepare('SELECT * FROM users WHERE id = ? AND deleted_at IS NULL').get(req.params.id);
+  if (!u) return res.status(404).json({ error: 'Staff not found' });
+  if (u.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account' });
+  db.transaction(() => {
+    db.prepare("UPDATE users SET active = 0, deleted_at = ?, phone = ?, email = NULL, email_verified = 0, password_hash = '!' WHERE id = ?").run(now(), `deleted:${u.id}`, u.id);
+    db.prepare('DELETE FROM notifications WHERE user_id = ?').run(u.id);
+    db.prepare('DELETE FROM push_subs WHERE user_id = ?').run(u.id);
+    db.prepare("UPDATE handovers SET status = 'cancelled' WHERE status = 'pending' AND (to_user_id = ? OR from_user_id = ?)").run(u.id, u.id);
+  })();
+  audit(req.user.id, 'user.deleted', 'user', u.id, `${u.name} (${u.role})`);
   res.json({ ok: true });
 }));
 
