@@ -77,6 +77,8 @@ export async function write(method, url, body) {
 /** Sent now or refused: for things that need the internet (email codes…). */
 export const post = (url, body) => send('POST', url, body).catch((e) => { throw e.status ? e : new ApiError('This needs the internet. Try again when you are online.', 0); });
 
+export const postForm = (url, fd) => send('POST', url, fd, true).catch((e) => { throw e.status ? e : new ApiError('This needs the internet. Try again when you are online.', 0); });
+
 /** Upload a file (photo, ECU dump, supplier invoice…); queued with the file itself when offline. */
 export async function upload(fields, file, url = '/files') {
   const form = () => {

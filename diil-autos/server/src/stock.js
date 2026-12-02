@@ -83,6 +83,23 @@ r.post('/stock/receipts', allow(...STORE), upload.single('file'), wrap((req, res
   audit(req.user.id, 'stock.received', 'stock_receipt', id, `${lines.length} lines`);
   res.status(201).json({ id });
 }));
+// Read a photo of a supplier invoice and return its lines for the store manager to check.
+const { ocr, parse } = require('./ocr');
+r.post('/stock/receipts/read', allow(...STORE), upload.single('file'), wrap(async (req, res) => {
+  const f = req.file;
+  if (!f) return res.status(400).json({ error: 'Take a photo of the invoice' });
+  try {
+    if (!/^image\//.test(f.mimetype || '')) return res.status(400).json({ error: 'Take a photo of the invoice (PDFs are stored but not read)' });
+    const text = await ocr(f.path);
+    const out = parse(text);
+    const known = db.prepare('SELECT id, name, part_number, price FROM stock_items').all();
+    for (const l of out.lines) { // match lines to items already in the store
+      const k = known.find((x) => (l.part_number && x.part_number && x.part_number.toLowerCase() === l.part_number.toLowerCase()) || x.name.toLowerCase() === l.name.toLowerCase());
+      if (k) Object.assign(l, { item_id: k.id, name: k.name, price: k.price || '' });
+    }
+    res.json({ ...out, text });
+  } finally { fs.rm(f.path, () => {}); }
+}));
 r.get('/stock/receipts', (req, res) => res.json(db.prepare(`SELECT s.*, u.name AS user_name, (SELECT COUNT(*) FROM stock_moves m WHERE m.receipt_id = s.id) AS lines
   FROM stock_receipts s LEFT JOIN users u ON u.id = s.user_id ORDER BY s.created_at DESC LIMIT 200`).all()));
 r.get('/stock/receipts/:id', (req, res) => {
