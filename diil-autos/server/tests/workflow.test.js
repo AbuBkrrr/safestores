@@ -122,7 +122,8 @@ test('the whole hand-over chain with emails', async () => {
   await api.post(`/api/jobs/${j.id}/to-cashier`).set(R).send({});
   assert.equal((await api.get('/api/jobs?at_cashier=1').set(C)).body[0].id, j.id);
   assert.ok((await api.get('/api/notifications').set(C)).body.items.some((n) => n.text.includes('pay and collect')));
-  await api.post(`/api/jobs/${j.id}/payments`).set(C).send({ amount: 14000, method: 'pos' });
+  const pay = await api.post(`/api/jobs/${j.id}/payments`).set(C).send({ amount: 14000, method: 'pos', reference: 'POS-991' }); assert.equal(pay.status, 201);
+  assert.equal((await api.get(`/api/jobs/${j.id}`).set(C)).body.payments[0].receipt_no, `${j.number}-P1`);
   const code = (await api.get(`/api/jobs/${j.id}`).set(C)).body.release_code;
   const rel = await api.post(`/api/jobs/${j.id}/release`).set(C).send({ code, released_to: 'Musa' });
   assert.equal(rel.body.custody, 'customer');

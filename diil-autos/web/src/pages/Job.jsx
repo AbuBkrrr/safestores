@@ -242,12 +242,12 @@ function Pay({ j, act, owner, canPay }) {
   const [p, setP] = useState({ amount: '', method: 'cash', reference: '' }); const [rel, setRel] = useState({ code: '', released_to: j.customer_name, allow_unpaid: false });
   return (<div className="card" id="pay"><h2>💳 Payment & hand-over to the customer</h2>
     <p>Total {money(j.total)} · Paid {money(j.paid)} · <b style={{ color: j.balance > 0 ? 'var(--red)' : 'var(--green)' }}>Balance {money(j.balance)}</b></p>
-    {j.payments.map((x) => <div key={x.id} className="small">{when(x.created_at)} · <b>{money(x.amount)}</b> by {x.method}{x.reference && ` (${x.reference})`} · {x.user_name}</div>)}
+    {j.payments.map((x) => <div key={x.id} className="small"><b>{x.receipt_no || '—'}</b> · {when(x.created_at)} · <b>{money(x.amount)}</b> by {x.method}{x.reference && ` (bank/POS ref ${x.reference})`} · {x.user_name}</div>)}
     {j.status !== 'released' && j.status !== 'cancelled' && <>
       {canPay && <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/payments`, { id: uuid(), ...p, amount: Number(p.amount) }), 'Payment recorded.').then(() => setP({ ...p, amount: '', reference: '' })); }}>
         <input value={p.amount} onChange={(e) => setP({ ...p, amount: e.target.value })} type="number" min="1" step="any" placeholder={`Amount (balance ${money(j.balance)})`} required style={{ flex: 1, minWidth: 150 }} />
         <select value={p.method} onChange={(e) => setP({ ...p, method: e.target.value })} style={{ width: 120 }}><option value="cash">Cash</option><option value="transfer">Transfer</option><option value="pos">POS</option><option value="other">Other</option></select>
-        <input value={p.reference} onChange={(e) => setP({ ...p, reference: e.target.value })} placeholder="Reference" style={{ width: 140 }} />
+        <input value={p.reference} onChange={(e) => setP({ ...p, reference: e.target.value })} placeholder={p.method === 'cash' ? `Ref ${j.number}-P${j.payments.length + 1}` : 'Bank / POS ref (optional)'} style={{ width: 190 }} />
         <button className="btn">Record payment</button></form>}
       {canPay && j.paid > 0 && <Link className="btn sm green" style={{ marginTop: 8 }} to={`/print/${j.id}/receipt`}>🧾 Print receipt</Link>}
       {j.status === 'ready' && <form style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 12 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/release`, rel), 'Released. Tags marked as with the customer.'); }}>

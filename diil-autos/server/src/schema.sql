@@ -105,7 +105,8 @@ CREATE TABLE IF NOT EXISTS payments (
   job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
   amount REAL NOT NULL CHECK (amount > 0),
   method TEXT NOT NULL CHECK (method IN ('cash', 'transfer', 'pos', 'other')),
-  reference TEXT,
+  reference TEXT,                            -- bank transfer / POS reference, if any
+  receipt_no TEXT,                           -- the job number + payment count: DA-000123-P1
   user_id TEXT REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
