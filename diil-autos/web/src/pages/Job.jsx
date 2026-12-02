@@ -71,7 +71,7 @@ export default function Job() {
     {tech && <DeviceFiles j={j} act={act} tech={tech} />}
     {tech && <Ecu j={j} act={act} tech={tech} />}
     {tech && <Keys j={j} act={act} tech={tech} />}
-    <Files j={j} act={act} tech={tech} />
+    {u.role !== 'cashier' && <Files j={j} act={act} tech={tech} />}
     {(front || store) && <Tags j={j} act={act} />}
     {(cash || is('receptionist', 'storekeeper')) && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
     <Timeline j={j} act={act} />
