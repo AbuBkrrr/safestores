@@ -18,11 +18,11 @@ function SyncBadge() {
 
 // Each role sees the tabs for its own job.
 const NAV = {
-  owner: [['/', 'Dashboard'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/stock', 'Store'], ['/vehicles', 'Vehicles'], ['/customers', 'Customers'], ['/scan', '🔍 Scan'], ['/staff', 'Staff'], ['/backups', 'Backups']],
-  receptionist: [['/', 'Reception'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/customers', 'Customers'], ['/vehicles', 'Vehicles'], ['/scan', '🔍 Scan']],
-  technician: [['/', 'My work'], ['/jobs', 'Jobs'], ['/vehicles', 'Vehicles'], ['/stock', 'Parts'], ['/scan', '🔍 Scan']],
-  storekeeper: [['/', 'Store'], ['/stock', 'Stock'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
-  cashier: [['/', 'Till'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
+  owner: [['/home', 'Dashboard'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/stock', 'Store'], ['/vehicles', 'Vehicles'], ['/customers', 'Customers'], ['/scan', '🔍 Scan'], ['/staff', 'Staff'], ['/backups', 'Backups']],
+  receptionist: [['/home', 'Reception'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/customers', 'Customers'], ['/vehicles', 'Vehicles'], ['/scan', '🔍 Scan']],
+  technician: [['/home', 'My work'], ['/jobs', 'Jobs'], ['/vehicles', 'Vehicles'], ['/stock', 'Parts'], ['/scan', '🔍 Scan']],
+  storekeeper: [['/home', 'Store'], ['/stock', 'Stock'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
+  cashier: [['/home', 'Till'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
 };
 export const can = (...roles) => roles.includes(me()?.role);
 
@@ -81,7 +81,7 @@ function EmailGate() {
   const u = me(); const nav = useNavigate();
   const [email, setEmail] = useState(u?.email || ''); const [err, setErr] = useState(null);
   const done = async (emailToken) => {
-    try { const user = await post('/me/email', { email_token: emailToken }); setSession(token(), { ...u, ...user, email_required: true }); nav('/'); window.location.reload(); } catch (x) { setErr(x); }
+    try { const user = await post('/me/email', { email_token: emailToken }); setSession(token(), { ...u, ...user, email_required: true }); nav('/home'); window.location.reload(); } catch (x) { setErr(x); }
   };
   return (<div className="center"><div className="card" style={{ maxWidth: 460 }}>
     <p className="brand-big">DiiL Autos</p>
@@ -98,8 +98,8 @@ function Shell({ children }) {
   const links = NAV[u?.role] || NAV.receptionist;
   return (<>
     <header className="top">
-      <Link to="/" className="logo">DiiL <b>Autos</b></Link>
-      <nav>{links.map(([to, t]) => <NavLink key={to} to={to} end={to === '/'}>{t}</NavLink>)}</nav>
+      <Link to="/home" className="logo">DiiL <b>Autos</b></Link>
+      <nav>{links.map(([to, t]) => <NavLink key={to} to={to} end>{t}</NavLink>)}</nav>
       <div className="who"><SyncBadge /><Bell /><span>{u?.name} · {ROLE_NAME[u?.role] || u?.role}</span>
         <button className="btn sm ghost" onClick={() => { setSession(null); nav('/login'); }}>Sign out</button></div>
     </header>
@@ -113,7 +113,7 @@ function Login() {
   useEffect(() => { get('/setup').then((d) => setSetup(!!d.needsSetup)).catch(() => setSetup(false)); }, []);
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
-    try { const d = await write('POST', setup ? '/setup' : '/auth/login', f); if (d.queued) throw new Error('Connect to the internet to sign in'); setSession(d.token, { ...d.user, email_required: !!d.email_required }); nav('/'); } catch (x) { setErr(x); }
+    try { const d = await write('POST', setup ? '/setup' : '/auth/login', f); if (d.queued) throw new Error('Connect to the internet to sign in'); setSession(d.token, { ...d.user, email_required: !!d.email_required }); nav('/home'); } catch (x) { setErr(x); }
   };
   return (<div className="center"><form className="card" onSubmit={submit}>
     <p className="brand-big">DiiL Autos</p>
@@ -222,8 +222,9 @@ export default function App() {
     <Route path="/login" element={<Login />} />
     <Route path="/print/:id/:what" element={authed ? <Print /> : <Navigate to="/login" />} />
     <Route path="*" element={authed ? <Shell><Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/check-in" element={can('owner', 'receptionist') ? <CheckIn /> : <Navigate to="/" />} />
+      <Route path="/home" element={<Home />} />
+      <Route path="/" element={<Navigate to="/home" replace />} />
+      <Route path="/check-in" element={can('owner', 'receptionist') ? <CheckIn /> : <Navigate to="/home" />} />
       <Route path="/stock" element={<Stock />} />
       <Route path="/jobs" element={<Jobs />} />
       <Route path="/jobs/:id" element={<Job />} />
@@ -232,9 +233,9 @@ export default function App() {
       <Route path="/customers" element={<Customers />} />
       <Route path="/customers/:id" element={<Customer />} />
       <Route path="/scan" element={<Scan />} />
-      <Route path="/staff" element={can('owner') ? <Staff /> : <Navigate to="/" />} />
-      <Route path="/backups" element={can('owner') ? <Backups /> : <Navigate to="/" />} />
-      <Route path="*" element={<Navigate to="/" />} />
+      <Route path="/staff" element={can('owner') ? <Staff /> : <Navigate to="/home" />} />
+      <Route path="/backups" element={can('owner') ? <Backups /> : <Navigate to="/home" />} />
+      <Route path="*" element={<Navigate to="/home" />} />
     </Routes></Shell> : <Navigate to="/login" />} />
   </Routes>);
 }
