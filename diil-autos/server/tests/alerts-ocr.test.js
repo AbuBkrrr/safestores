@@ -64,3 +64,18 @@ test('public page: contact details and track my car', async () => {
   assert.equal((await api.post('/api/public/track').send({ number: job.number, code: '123' })).status, 404);
   assert.equal((await api.post('/api/public/track').send({ number: job.number, code: job.release_code === '111111' ? '222222' : '111111' })).status, 404);
 });
+
+test('public enquiry form: saved, owner alerted, robots ignored', async () => {
+  const api = request(app);
+  const { db } = require('../src/db');
+  assert.equal((await api.post('/api/public/enquiry').send({ name: 'Ada' })).status, 400);
+  assert.equal((await api.post('/api/public/enquiry').send({ kind: 'auction', name: 'Ada', phone: '0803', car: 'Camry 2017', budget: '12m' })).status, 201);
+  await api.post('/api/public/enquiry').send({ name: 'Bot', phone: '1', website: 'http://spam' });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM enquiries').get().n, 1);
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE text LIKE 'New enquiry (Car auction bidding) from Ada%'").get());
+  const O = { Authorization: `Bearer ${require('../src/secure').sign(db.prepare("SELECT id, role, name FROM users WHERE role = 'owner'").get())}` };
+  const list = (await api.get('/api/enquiries').set(O)).body;
+  assert.equal(list[0].car, 'Camry 2017');
+  await api.post(`/api/enquiries/${list[0].id}/done`).set(O);
+  assert.equal(db.prepare('SELECT status FROM enquiries').get().status, 'done');
+});

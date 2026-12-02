@@ -276,3 +276,18 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_stock_moves_item ON stock_moves(item_id, created_at);
+
+-- Messages sent from the public page (car auction bidding, repairs, other).
+CREATE TABLE IF NOT EXISTS enquiries (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'repair',
+  name TEXT NOT NULL,
+  phone TEXT,
+  email TEXT,
+  car TEXT,
+  budget TEXT,
+  message TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'done')),
+  handled_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);

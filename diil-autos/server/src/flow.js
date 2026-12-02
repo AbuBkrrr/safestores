@@ -107,4 +107,12 @@ r.post('/jobs/:id/email', allow('owner', 'receptionist', 'cashier'), wrap(async 
   res.json(out);
 }));
 
+// Enquiries from the public page.
+r.get('/enquiries', allow('owner', 'receptionist'), (req, res) => res.json(db.prepare(`SELECT e.*, u.name AS handled_name FROM enquiries e LEFT JOIN users u ON u.id = e.handled_by
+  ORDER BY e.status = 'done', e.created_at DESC LIMIT 200`).all()));
+r.post('/enquiries/:id/done', allow('owner', 'receptionist'), (req, res) => {
+  db.prepare("UPDATE enquiries SET status = 'done', handled_by = ? WHERE id = ?").run(req.user.id, req.params.id);
+  res.json({ ok: true });
+});
+
 module.exports = r;
