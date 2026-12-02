@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DiiL Autos · Auto electrical repairs & installations</title>
-<meta name="description" content="DiiL Autos: all auto electrical repairs and installations. Diagnostics, brainbox (ECU), smart keys, starters, alternators, wiring, lights, AC electrics, alarms, trackers, cameras and audio. Every car tracked from drop-off to pickup.">
+<meta name="description" content="DiiL Autos: all auto electrical repairs and installations. Diagnostics, brainbox (ECU), smart keys, starters, alternators, wiring, lights, AC electrics, alarms, trackers, cameras and audio, plus online car auction bidding. Every car tracked from drop-off to pickup.">
 <meta name="theme-color" content="#06122b">
 <meta property="og:title" content="DiiL Autos · Auto electrical repairs & installations">
 <meta property="og:description" content="Every auto electrical repair and installation, under one roof. Track your car online with your job card.">
@@ -94,6 +94,10 @@ p.sub { color: var(--muted); font-size: 18px; max-width: 640px; }
 .svc .ic svg { width: 28px; height: 28px; }
 .svc h3 { font-size: 19px; margin-bottom: 8px; letter-spacing: -.3px; }
 .svc p { color: var(--muted); font-size: 15px; }
+.svc.wide { grid-column: 1 / -1; display: flex; gap: 22px; align-items: flex-start; background: linear-gradient(135deg, #0b1d45, #0b4fd6); color: #fff; border: 0; }
+.svc.wide .ic { flex: none; background: rgba(255,255,255,.14); color: #a5f3fc; margin: 0; }
+.svc.wide h3 { font-size: 22px; } .svc.wide p { color: rgba(255,255,255,.82); max-width: 760px; }
+@media (max-width: 600px) { .svc.wide { flex-direction: column; } }
 
 .how { background: linear-gradient(180deg, #fff, var(--bg)); }
 .timeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 50px; position: relative; }
@@ -192,6 +196,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
   <symbol id="i-cluster" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="4"/><circle cx="8" cy="12" r="3"/><circle cx="16" cy="12" r="3"/><path d="m8 12 1.5-1.5M16 12l1.5-1.5"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-cam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></symbol>
+  <symbol id="i-gavel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 13-7.5 7.5a2.1 2.1 0 0 1-3-3L11 10"/><path d="m16 16 6-6M8 8l6-6M9 7l8 8M21 11l-8-8"/></symbol>
   <symbol id="i-wire" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v4a4 4 0 0 0 4 4h8a4 4 0 0 1 4 4v4"/><circle cx="4" cy="4" r="1.5"/><circle cx="20" cy="20" r="1.5"/></symbol>
 </svg>
 
@@ -257,6 +262,8 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     <div class="svc reveal"><div class="ic"><svg><use href="#i-sun"/></svg></div><h3>Lights, AC &amp; comfort electrics</h3><p>Headlights and LED upgrades, AC electrics and fans, power windows, mirrors and central locking.</p></div>
     <div class="svc reveal"><div class="ic"><svg><use href="#i-lock"/></svg></div><h3>Alarms &amp; trackers</h3><p>Car alarms, immobilizers, GPS trackers and remote start, installed and set up.</p></div>
     <div class="svc reveal"><div class="ic"><svg><use href="#i-cam"/></svg></div><h3>Cameras, sensors &amp; audio</h3><p>Reverse cameras, dashcams, parking sensors, head units, speakers and amplifiers fitted cleanly.</p></div>
+    <div class="svc wide reveal"><div class="ic"><svg><use href="#i-gavel"/></svg></div><div><h3>Online car auction bidding</h3><p>Want a car from the big international online car auctions? We help you choose the right car, check its history and photos, bid for you up to your limit, and guide you through payment and shipping. Tell us your budget and the car you want.</p>
+      <a class="btn primary js-wa-bid" href="#contact" style="margin-top:14px"><svg><use href="#i-wa"/></svg>Ask about a car</a></div></div>
   </div>
 </div></section>
 
@@ -368,6 +375,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     if (html) info.innerHTML = html; else info.style.display = 'none';
     var msg = encodeURIComponent('Hello DiiL Autos, I would like to book my car in.');
     document.querySelectorAll('.js-wa').forEach(function (a) { if (wa) { a.href = 'https://wa.me/' + wa + '?text=' + msg; a.target = '_blank'; a.rel = 'noopener'; } else a.style.display = 'none'; });
+    document.querySelectorAll('.js-wa-bid').forEach(function (a) { if (wa) { a.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hello DiiL Autos, I want to buy a car from an online auction. My budget is: '); a.target = '_blank'; a.rel = 'noopener'; } else a.href = '#contact'; });
     document.querySelectorAll('.js-call').forEach(function (a) { if (d.phone) a.href = 'tel:' + d.phone.replace(/\s/g, ''); else a.style.display = 'none'; });
   }).catch(function () {});
 
