@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { get, write, upload, uuid, me, money, when, openUrl } from '../api.js';
+import { get, write, upload, postForm, uuid, me, money, when, openUrl } from '../api.js';
 import { CameraButton, Err, Field, useData } from '../components/ui.jsx';
 
 /** Store: what is in stock, receiving deliveries with the supplier's invoice, and past deliveries. */
@@ -64,6 +64,23 @@ function Receive({ onDone }) {
   const [h, setH] = useState({ supplier: '', invoice_no: '', invoice_date: new Date().toISOString().slice(0, 10), note: '' });
   const [lines, setLines] = useState([blankLine()]); const [file, setFile] = useState(null);
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
+  const [reading, setReading] = useState(false); const [text, setText] = useState('');
+  // A photo of the invoice is read straight away and its lines filled in below.
+  const pick = async (f) => {
+    setFile(f); setErr(null); setMsg(null);
+    if (!f || !f.type.startsWith('image/')) return;
+    setReading(true);
+    try {
+      const fd = new FormData(); fd.append('file', f, f.name || 'invoice.jpg');
+      const r = await postForm('/stock/receipts/read', fd);
+      setText(r.text || '');
+      setH((x) => ({ ...x, supplier: x.supplier || r.supplier || '', invoice_no: x.invoice_no || r.invoice_no || '', invoice_date: r.invoice_date || x.invoice_date }));
+      if (r.lines.length) {
+        setLines([...r.lines.map((l) => ({ ...blankLine(), ...l, qty: String(l.qty), unit_cost: String(l.unit_cost), price: l.price ? String(l.price) : '' })), blankLine()]);
+        setMsg(`Read ${r.lines.length} item(s) from the invoice. Check them against the paper, then press “Receive into stock”.`);
+      } else setMsg('The photo is saved, but no item lines could be read. Type them in below, or take a flatter, closer photo in good light.');
+    } catch (x) { setErr(x); } finally { setReading(false); }
+  };
   const setLine = (i, k, v) => {
     const next = [...lines]; next[i] = { ...next[i], [k]: v };
     if (k === 'name') { const known = (items.data || []).find((x) => x.name.toLowerCase() === v.toLowerCase()); if (known) Object.assign(next[i], { part_number: known.part_number || '', price: next[i].price || known.price || '' }); }
@@ -92,8 +109,10 @@ function Receive({ onDone }) {
         <Field label="Invoice date"><input type="date" value={h.invoice_date} onChange={(e) => setH({ ...h, invoice_date: e.target.value })} /></Field>
       </div>
       <Field label="Scan of the invoice">
-        <div className="row"><CameraButton label="📷 Scan invoice with camera" multiple={false} onPhoto={setFile} />
-          <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files[0] || null)} style={{ flex: 1 }} /></div>
+        <div className="row"><CameraButton label="📷 Scan invoice with camera" multiple={false} onPhoto={pick} />
+          <input type="file" accept="image/*,application/pdf" onChange={(e) => pick(e.target.files[0] || null)} style={{ flex: 1 }} /></div>
+        {reading && <div className="warn" style={{ marginTop: 8 }}>⏳ Reading the invoice…</div>}
+        {text && <details style={{ marginTop: 6 }}><summary className="small muted">Text read from the photo</summary><pre className="small" style={{ whiteSpace: 'pre-wrap' }}>{text}</pre></details>}
         {file && <div className="small" style={{ marginTop: 6 }}>✔ {file.name} ({(file.size / 1024).toFixed(0)} KB){file.type.startsWith('image/') && <img src={URL.createObjectURL(file)} alt="" style={{ display: 'block', maxHeight: 160, marginTop: 6, borderRadius: 8 }} />}</div>}
       </Field>
     </div>
@@ -101,7 +120,7 @@ function Receive({ onDone }) {
       <datalist id="stock-names">{(items.data || []).map((i) => <option key={i.id} value={i.name} />)}</datalist>
       <table><thead><tr><th>Item</th><th>Part no.</th><th>Qty</th><th>Buying price (each)</th><th>Selling price</th></tr></thead><tbody>
         {lines.map((l, i) => <tr key={l.key}>
-          <td><input value={l.name} onChange={(e) => setLine(i, 'name', e.target.value)} list="stock-names" placeholder="e.g. Brake pads" /></td>
+          <td><input value={l.name} onChange={(e) => setLine(i, 'name', e.target.value)} list="stock-names" placeholder="e.g. Brake pads" />{l.item_id && <span className="small muted">already in stock</span>}</td>
           <td><input value={l.part_number} onChange={(e) => setLine(i, 'part_number', e.target.value)} style={{ width: 110 }} /></td>
           <td><input type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} style={{ width: 80 }} /></td>
           <td><input type="number" min="0" step="any" value={l.unit_cost} onChange={(e) => setLine(i, 'unit_cost', e.target.value)} style={{ width: 120 }} /></td>
@@ -109,7 +128,8 @@ function Receive({ onDone }) {
       </tbody></table>
       <p><b>Invoice total: {money(totalCost)}</b> · {good.length} line(s)</p>
       <Field label="Note"><input value={h.note} onChange={(e) => setH({ ...h, note: e.target.value })} /></Field>
-      <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Receive into stock'}</button>
+      {lines.length > 1 && <button type="button" className="btn ghost sm" style={{ marginRight: 8 }} onClick={() => setLines([blankLine()])}>Clear lines</button>}
+      <button className="btn" disabled={busy || reading}>{busy ? 'Saving…' : 'Receive into stock'}</button>
     </div>
   </form>);
 }

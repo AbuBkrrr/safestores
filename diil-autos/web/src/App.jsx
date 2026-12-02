@@ -35,6 +35,27 @@ function ding() {
   } catch { /* no sound */ }
 }
 
+const b64 = (k) => { const s = atob((k + '='.repeat((4 - (k.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+/** Turn on alerts on this phone / computer: they arrive even when the app is closed or the screen is locked. */
+function PhoneAlerts() {
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const [on, setOn] = useState(supported && Notification.permission === 'granted');
+  useEffect(() => { if (supported) navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).then((s) => setOn(!!s && Notification.permission === 'granted')).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!supported) return null;
+  const enable = async () => {
+    try {
+      if (await Notification.requestPermission() !== 'granted') return alert('Alerts are blocked. Allow notifications for this site in the browser / phone settings.');
+      const reg = await navigator.serviceWorker.ready;
+      const { key } = await get('/push/key');
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+      await post('/push/subscribe', { subscription: sub.toJSON() });
+      await post('/push/test', {});
+      setOn(true);
+    } catch (x) { alert(`Could not turn on alerts: ${x.message}`); }
+  };
+  return on ? null : <button className="btn sm" style={{ background: '#f59e0b', color: '#111' }} onClick={enable} title="Get alerts on this device even when the screen is locked">🔔 Turn on phone alerts</button>;
+}
+
 /** Notifications: new jobs, hand-overs, quotes, jobs done… with a sound when one arrives. */
 function Bell() {
   const nav = useNavigate(); const [d, setD] = useState({ unread: 0, items: [] }); const [open, setOpen] = useState(false); const last = useRef(null);
@@ -45,6 +66,7 @@ function Bell() {
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, []);
   const openOne = (n) => { setOpen(false); if (!n.read_at) write('POST', '/notifications/read', { ids: [n.id] }).then(load); if (n.job_id) nav(`/jobs/${n.job_id}`); };
   return (<>
+    <PhoneAlerts />
     <button className="bell" onClick={() => setOpen(!open)} title="Notifications">🔔{d.unread > 0 && <b>{d.unread}</b>}</button>
     {open && <div className="bell-list">
       <div className="row between" style={{ padding: '8px 12px' }}><b>Notifications</b>{d.unread > 0 && <button className="btn sm ghost" onClick={() => write('POST', '/notifications/read', {}).then(load)}>Mark all read</button>}</div>

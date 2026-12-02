@@ -2,6 +2,7 @@
 // in-app notifications and customer emails.
 const { db, uuid, now, isId } = require('./db');
 const mail = require('./mail');
+const push = require('./push');
 
 const S = (v, n = 500) => (v == null || v === '' ? null : String(v).trim().slice(0, n) || null);
 const idOr = (v) => (isId(v) ? v : uuid());
@@ -37,6 +38,9 @@ function notify({ roles = [], users = [], except }, jobId, text) {
   if (except) ids.delete(except);
   const ins = db.prepare('INSERT INTO notifications (id, user_id, job_id, text) VALUES (?,?,?,?)');
   for (const uid of ids) ins.run(uuid(), uid, jobId || null, S(text, 500));
+  // Also to their phones / computers, even when the app is closed or the screen is locked.
+  const number = jobId ? db.prepare('SELECT number FROM jobs WHERE id = ?').get(jobId)?.number : null;
+  push.sendTo(ids, { title: number ? `DiiL Autos · ${number}` : 'DiiL Autos', body: S(text, 300), url: jobId ? `/jobs/${jobId}` : '/', tag: jobId || 'diil' });
   return ids.size;
 }
 

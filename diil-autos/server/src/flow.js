@@ -69,6 +69,12 @@ r.get('/handovers', (req, res) => {
   res.json({ incoming: rows.filter((h) => canAccept(h, req.user) && h.from_user_id !== req.user.id), outgoing: rows.filter((h) => h.from_user_id === req.user.id) });
 });
 
+const push = require('./push');
+r.get('/push/key', (req, res) => res.json({ key: push.publicKey(), devices: push.count(req.user.id) }));
+r.post('/push/subscribe', wrap((req, res) => { push.save(req.user.id, req.body?.subscription); res.status(201).json({ ok: true, devices: push.count(req.user.id) }); }));
+r.post('/push/unsubscribe', wrap((req, res) => { push.remove(String(req.body?.endpoint || ''), req.user.id); res.json({ ok: true }); }));
+r.post('/push/test', (req, res) => { push.sendTo([req.user.id], { title: 'DiiL Autos', body: 'Alerts are working on this device 🔔', url: '/', tag: 'test' }); res.json({ ok: true }); });
+
 r.get('/notifications', (req, res) => res.json({
   unread: db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(req.user.id).n,
   items: db.prepare('SELECT n.*, j.number FROM notifications n LEFT JOIN jobs j ON j.id = n.job_id WHERE n.user_id = ? ORDER BY n.created_at DESC LIMIT 40').all(req.user.id),
