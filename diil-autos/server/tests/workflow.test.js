@@ -171,3 +171,15 @@ test('owner edits and deletes staff', async () => {
   assert.equal((await api.post('/api/auth/login').send({ phone: '0899', password: 'pass-1234' })).status, 401);
   assert.ok(db.prepare('SELECT COUNT(*) AS n FROM payments WHERE user_id = ?').get(c.id).n >= 1); // their payments keep their name
 });
+
+test('dashboard tiles open matching job lists', async () => {
+  const api = request(app);
+  const { db } = require('../src/db');
+  const owner = db.prepare("SELECT id FROM users WHERE role = 'owner'").get();
+  const O = { Authorization: `Bearer ${require('../src/secure').sign({ id: owner.id, role: 'owner', name: 'o' })}` };
+  const today = (await api.get('/api/jobs?view=today').set(O)).body;
+  assert.equal(today.length, db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n);
+  const paid = (await api.get('/api/jobs?view=paid_today').set(O)).body;
+  assert.ok(paid.length >= 1 && paid.every((j) => j.paid_today > 0));
+  assert.ok((await api.get('/api/jobs?view=owing').set(O)).body.every((j) => j.balance > 0));
+});
