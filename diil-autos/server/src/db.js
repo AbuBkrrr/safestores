@@ -13,20 +13,37 @@ db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
 
-// Upgrade: older databases don't allow the 'device_file' kind yet. SQLite can't
-// change a CHECK, so the table is rebuilt once with its rows kept.
-const att = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'attachments'").get();
-if (att && !att.sql.includes('device_file')) {
+// ---- Upgrades for databases made by older versions ----
+// SQLite can't change a CHECK, so such a table is rebuilt with its rows kept.
+// legacy_alter_table stops SQLite from rewriting other tables' links to it.
+function rebuild(table, sql) {
   db.pragma('foreign_keys = OFF');
-  db.transaction(() => {
-    db.exec(`ALTER TABLE attachments RENAME TO attachments_old;
-      ${att.sql.replace("'key_data', 'diagnostic'", "'key_data', 'device_file', 'diagnostic'")};
-      INSERT INTO attachments SELECT * FROM attachments_old; DROP TABLE attachments_old;
-      CREATE INDEX IF NOT EXISTS idx_attachments_vehicle ON attachments(vehicle_id, created_at);
-      CREATE INDEX IF NOT EXISTS idx_attachments_job ON attachments(job_id);`);
-  })();
-  db.pragma('foreign_keys = ON');
+  db.pragma('legacy_alter_table = ON');
+  try {
+    db.transaction(() => {
+      const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+      db.exec(sql.replace(new RegExp(`CREATE TABLE(?: IF NOT EXISTS)? "?${table}"?`), `CREATE TABLE ${table}__new`));
+      const keep = db.prepare(`PRAGMA table_info(${table}__new)`).all().map((c) => c.name).filter((c) => cols.includes(c)).join(', ');
+      db.exec(`INSERT INTO ${table}__new (${keep}) SELECT ${keep} FROM ${table}; DROP TABLE ${table}; ALTER TABLE ${table}__new RENAME TO ${table};`);
+    })();
+  } finally { db.pragma('legacy_alter_table = OFF'); db.pragma('foreign_keys = ON'); }
 }
+const sqlOf = (t) => db.prepare('SELECT sql FROM sqlite_master WHERE type = ? AND name = ?').get('table', t)?.sql || '';
+const fresh = (t) => { const m = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8').match(new RegExp(`CREATE TABLE IF NOT EXISTS ${t} \\([\\s\\S]*?\\n\\);`)); return m[0]; };
+const addCol = (t, col, def) => { if (!db.prepare(`PRAGMA table_info(${t})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${col} ${def}`); };
+
+if (!sqlOf('attachments').includes('device_file')) rebuild('attachments', fresh('attachments'));
+// An earlier version of the upgrade above left some links pointing at a table that no longer exists.
+for (const t of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%attachments_old%'").all()) rebuild(t.name, fresh(t.name));
+if (!sqlOf('users').includes('storekeeper')) rebuild('users', fresh('users'));
+addCol('customers', 'email_verified', 'INTEGER NOT NULL DEFAULT 0');
+addCol('jobs', 'custody', "TEXT NOT NULL DEFAULT 'reception'");
+addCol('jobs', 'custody_user_id', 'TEXT REFERENCES users(id)');
+addCol('jobs', 'at_cashier_at', 'TEXT');
+db.exec(`CREATE INDEX IF NOT EXISTS idx_attachments_vehicle ON attachments(vehicle_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_attachments_job ON attachments(job_id);
+  CREATE INDEX IF NOT EXISTS idx_jobs_custody ON jobs(custody, status);`);
+if (db.pragma('foreign_key_check').length) console.warn('Database: some records point at missing records', db.pragma('foreign_key_check').slice(0, 5));
 
 const uuid = () => crypto.randomUUID();
 const now = () => new Date().toISOString();

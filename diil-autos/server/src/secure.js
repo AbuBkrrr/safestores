@@ -25,4 +25,8 @@ function decrypt(blob) {
 const sign = (user) => jwt.sign({ sub: user.id, role: user.role, name: user.name }, JWT_SECRET, { expiresIn: '30d' });
 const verify = (token) => jwt.verify(token, JWT_SECRET);
 
-module.exports = { encrypt, decrypt, sign, verify };
+// Proof that an email address was confirmed with a code (valid 2 hours).
+const signEmailToken = (email) => jwt.sign({ em: email, p: 'email' }, JWT_SECRET, { expiresIn: '2h' });
+const verifyEmailToken = (t) => { try { const p = jwt.verify(String(t || ''), JWT_SECRET); return p.p === 'email' ? p.em : null; } catch { return null; } };
+
+module.exports = { encrypt, decrypt, sign, verify, signEmailToken, verifyEmailToken };

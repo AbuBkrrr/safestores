@@ -7,8 +7,10 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   phone TEXT NOT NULL UNIQUE,
-  role TEXT NOT NULL CHECK (role IN ('owner', 'receptionist', 'technician', 'cashier')),
+  role TEXT NOT NULL CHECK (role IN ('owner', 'receptionist', 'technician', 'cashier', 'storekeeper')),
   password_hash TEXT NOT NULL,
+  email TEXT,
+  email_verified INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -20,6 +22,7 @@ CREATE TABLE IF NOT EXISTS customers (
   email TEXT,
   address TEXT,
   notes TEXT,
+  email_verified INTEGER NOT NULL DEFAULT 0,   -- job cards, quotes and invoices are emailed only to a confirmed address
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -65,6 +68,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   release_code TEXT NOT NULL,                -- on the customer's slip; needed to release
   released_at TEXT, released_to TEXT,
   warranty_days INTEGER,
+  custody TEXT NOT NULL DEFAULT 'reception', -- where the car / device is now: reception, store, workshop, customer
+  custody_user_id TEXT REFERENCES users(id), -- who signed for it last
+  at_cashier_at TEXT,                        -- reception sent the customer to the cashier to pay and collect
   created_by TEXT REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -181,3 +187,91 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- Digital hand-over of a car / device between roles (reception → store →
+-- technician → store …). The receiver accepts it, so the owner always knows
+-- who has what.
+CREATE TABLE IF NOT EXISTS handovers (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  from_place TEXT NOT NULL,
+  to_place TEXT NOT NULL CHECK (to_place IN ('reception', 'store', 'workshop')),
+  from_user_id TEXT REFERENCES users(id),
+  to_user_id TEXT REFERENCES users(id),      -- a named person, or anyone in that role
+  note TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'cancelled')),
+  accepted_by TEXT REFERENCES users(id),
+  accepted_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_handovers_job ON handovers(job_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_handovers_pending ON handovers(status, to_place);
+
+-- In-app notifications (one row per person).
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  job_id TEXT REFERENCES jobs(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  read_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);
+
+-- Six-digit codes sent to confirm an email address (staff and customers).
+CREATE TABLE IF NOT EXISTS email_codes (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  used INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_email_codes_email ON email_codes(email, created_at);
+
+-- Store: parts and supplies kept by the store manager.
+CREATE TABLE IF NOT EXISTS stock_items (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  part_number TEXT,
+  barcode TEXT,
+  unit TEXT NOT NULL DEFAULT 'pcs',
+  qty REAL NOT NULL DEFAULT 0,
+  cost REAL NOT NULL DEFAULT 0,              -- last buying price
+  price REAL NOT NULL DEFAULT 0,             -- selling price to customers
+  location TEXT,
+  reorder_level REAL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_stock_name ON stock_items(name);
+
+-- A supplier delivery, with a photo / scan of the supplier's invoice.
+CREATE TABLE IF NOT EXISTS stock_receipts (
+  id TEXT PRIMARY KEY,
+  supplier TEXT,
+  invoice_no TEXT,
+  invoice_date TEXT,
+  total REAL NOT NULL DEFAULT 0,
+  file_name TEXT, file_stored TEXT, file_mime TEXT,
+  note TEXT,
+  user_id TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+-- Every stock change: received, used on a job, counted / corrected.
+CREATE TABLE IF NOT EXISTS stock_moves (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL REFERENCES stock_items(id),
+  receipt_id TEXT REFERENCES stock_receipts(id),
+  job_id TEXT REFERENCES jobs(id),
+  kind TEXT NOT NULL CHECK (kind IN ('received', 'used', 'adjust')),
+  qty REAL NOT NULL,                         -- + in, - out
+  unit_cost REAL,
+  note TEXT,
+  user_id TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_stock_moves_item ON stock_moves(item_id, created_at);

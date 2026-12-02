@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate, Link } from 'react-router-dom';
-import { get, write, me, setSession, onSync, queueCount, flush, money, when, vehicleName, download } from './api.js';
-import { Chip, Err, Field, useData } from './components/ui.jsx';
+import { get, write, post, me, token, setSession, onSync, queueCount, flush, money, when, vehicleName, download, ROLE_NAME } from './api.js';
+import { Chip, Err, Field, useData, QrScanner, EmailConfirm } from './components/ui.jsx';
+import Home from './pages/Home.jsx';
+import Stock from './pages/Stock.jsx';
 import CheckIn from './pages/CheckIn.jsx';
 import Job from './pages/Job.jsx';
 import { Jobs, Vehicles, Vehicle, Customers, Customer } from './pages/Lists.jsx';
@@ -14,15 +16,69 @@ function SyncBadge() {
   return <span className="sync">{s.queued ? `⟳ Sending ${s.queued}…` : '● Online'}</span>;
 }
 
+// Each role sees the tabs for its own job.
+const NAV = {
+  owner: [['/', 'Dashboard'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/stock', 'Store'], ['/vehicles', 'Vehicles'], ['/customers', 'Customers'], ['/scan', '🔍 Scan'], ['/staff', 'Staff'], ['/backups', 'Backups']],
+  receptionist: [['/', 'Reception'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/customers', 'Customers'], ['/vehicles', 'Vehicles'], ['/scan', '🔍 Scan']],
+  technician: [['/', 'My work'], ['/jobs', 'Jobs'], ['/vehicles', 'Vehicles'], ['/stock', 'Parts'], ['/scan', '🔍 Scan']],
+  storekeeper: [['/', 'Store'], ['/stock', 'Stock'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
+  cashier: [['/', 'Till'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
+};
+export const can = (...roles) => roles.includes(me()?.role);
+
+let audioCtx;
+function ding() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.18].forEach((t, i) => { const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.frequency.value = i ? 1046 : 784; g.gain.setValueAtTime(0.25, audioCtx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + t + 0.3); o.connect(g).connect(audioCtx.destination); o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.3); });
+    navigator.vibrate?.([120, 60, 120]);
+  } catch { /* no sound */ }
+}
+
+/** Notifications: new jobs, hand-overs, quotes, jobs done… with a sound when one arrives. */
+function Bell() {
+  const nav = useNavigate(); const [d, setD] = useState({ unread: 0, items: [] }); const [open, setOpen] = useState(false); const last = useRef(null);
+  const load = () => get('/notifications').then((x) => {
+    if (last.current !== null && x.unread > last.current) ding();
+    last.current = x.unread; setD(x);
+  }).catch(() => {});
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, []);
+  const openOne = (n) => { setOpen(false); if (!n.read_at) write('POST', '/notifications/read', { ids: [n.id] }).then(load); if (n.job_id) nav(`/jobs/${n.job_id}`); };
+  return (<>
+    <button className="bell" onClick={() => setOpen(!open)} title="Notifications">🔔{d.unread > 0 && <b>{d.unread}</b>}</button>
+    {open && <div className="bell-list">
+      <div className="row between" style={{ padding: '8px 12px' }}><b>Notifications</b>{d.unread > 0 && <button className="btn sm ghost" onClick={() => write('POST', '/notifications/read', {}).then(load)}>Mark all read</button>}</div>
+      {d.items.length ? d.items.map((n) => <a key={n.id} href="#" className={n.read_at ? '' : 'unread'} onClick={(e) => { e.preventDefault(); openOne(n); }}>{n.text}<div className="small muted">{when(n.created_at)}</div></a>)
+        : <p className="muted" style={{ padding: 12 }}>Nothing yet.</p>}
+    </div>}
+  </>);
+}
+
+/** Staff confirm their own email before using the app. */
+function EmailGate() {
+  const u = me(); const nav = useNavigate();
+  const [email, setEmail] = useState(u?.email || ''); const [err, setErr] = useState(null);
+  const done = async (emailToken) => {
+    try { const user = await post('/me/email', { email_token: emailToken }); setSession(token(), { ...u, ...user, email_required: true }); nav('/'); window.location.reload(); } catch (x) { setErr(x); }
+  };
+  return (<div className="center"><div className="card" style={{ maxWidth: 460 }}>
+    <p className="brand-big">DiiL Autos</p>
+    <h2>Confirm your email</h2>
+    <p className="muted">Hello {u?.name}. Every staff account needs a confirmed email address for job notifications and account recovery. We will send you a 6-digit code.</p>
+    <Err e={err} />
+    <EmailConfirm email={email} onEmail={setEmail} verified={false} onVerified={done} label="Your email" />
+    <button className="btn ghost sm" onClick={() => { setSession(null); nav('/login'); }}>Sign out</button>
+  </div></div>);
+}
+
 function Shell({ children }) {
   const u = me(); const nav = useNavigate();
-  const links = [['/', 'Dashboard'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/vehicles', 'Vehicles'], ['/customers', 'Customers'], ['/scan', '🔍 Scan tag'],
-    ...(u?.role === 'owner' ? [['/staff', 'Staff'], ['/backups', 'Backups']] : [])];
+  const links = NAV[u?.role] || NAV.receptionist;
   return (<>
     <header className="top">
       <Link to="/" className="logo">DiiL <b>Autos</b></Link>
       <nav>{links.map(([to, t]) => <NavLink key={to} to={to} end={to === '/'}>{t}</NavLink>)}</nav>
-      <div className="who"><SyncBadge /><span>{u?.name} · {u?.role}</span>
+      <div className="who"><SyncBadge /><Bell /><span>{u?.name} · {ROLE_NAME[u?.role] || u?.role}</span>
         <button className="btn sm ghost" onClick={() => { setSession(null); nav('/login'); }}>Sign out</button></div>
     </header>
     <main>{children}</main>
@@ -35,7 +91,7 @@ function Login() {
   useEffect(() => { get('/setup').then((d) => setSetup(!!d.needsSetup)).catch(() => setSetup(false)); }, []);
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
-    try { const d = await write('POST', setup ? '/setup' : '/auth/login', f); if (d.queued) throw new Error('Connect to the internet to sign in'); setSession(d.token, d.user); nav('/'); } catch (x) { setErr(x); }
+    try { const d = await write('POST', setup ? '/setup' : '/auth/login', f); if (d.queued) throw new Error('Connect to the internet to sign in'); setSession(d.token, { ...d.user, email_required: !!d.email_required }); nav('/'); } catch (x) { setErr(x); }
   };
   return (<div className="center"><form className="card" onSubmit={submit}>
     <p className="brand-big">DiiL Autos</p>
@@ -48,7 +104,7 @@ function Login() {
   </form></div>);
 }
 
-function Dashboard() {
+export function Dashboard() {
   const { data: d, error } = useData(() => get('/dashboard'), []);
   if (error) return <Err e={error} />;
   if (!d) return <p className="muted">Loading…</p>;
@@ -73,31 +129,22 @@ function Dashboard() {
   </>);
 }
 
-// Scan a QR tag with the camera (where the phone supports it) or type / USB-scan the code.
+// Scan a QR tag: the camera opens straight away (any phone or laptop); or type / USB-scan the code.
 function Scan() {
-  const nav = useNavigate(); const [code, setCode] = useState(''); const [err, setErr] = useState(null); const [cam, setCam] = useState(false);
-  const go = async (c) => { setErr(null); try { const t = await get(`/tags/${encodeURIComponent(c.trim())}`); nav(`/jobs/${t.job_id}`); } catch (x) { setErr(x); } };
-  useEffect(() => {
-    if (!cam) return undefined;
-    let stream; let stop = false; const video = document.getElementById('scanv');
-    (async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        video.srcObject = stream; await video.play();
-        const det = new window.BarcodeDetector({ formats: ['qr_code', 'code_128'] });
-        while (!stop) { const found = await det.detect(video).catch(() => []); if (found[0]) { stop = true; go(found[0].rawValue); break; } await new Promise((r) => setTimeout(r, 300)); }
-      } catch { setErr(new Error('Camera scanning is not available on this device: type the code instead.')); setCam(false); }
-    })();
-    return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
-  }, [cam]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (<div className="card" style={{ maxWidth: 520 }}>
+  const nav = useNavigate(); const [code, setCode] = useState(''); const [err, setErr] = useState(null); const [cam, setCam] = useState(true); const [n, setN] = useState(0);
+  const go = async (c) => {
+    setErr(null);
+    const v = String(c || '').trim(); const m = v.match(/(DA-\d{6}(?:-[0-9A-F]{6})?)/i); // the QR may hold a link or the bare code
+    try { const t = await get(`/tags/${encodeURIComponent((m ? m[1] : v).toUpperCase())}`); nav(`/jobs/${t.job_id}`); } catch (x) { setErr(x); setN((k) => k + 1); }
+  };
+  return (<div className="card" style={{ maxWidth: 560 }}>
     <h1>Scan a tag</h1>
-    <p className="muted">Scan the QR on a key, brainbox or part, or type the job number (e.g. DA-000012).</p>
+    <p className="muted">Point the camera at the QR on a key, brainbox or part, or type the job number (e.g. DA-000012).</p>
     <Err e={err} />
-    {'BarcodeDetector' in window && <button className="btn" onClick={() => setCam(!cam)}>{cam ? 'Stop camera' : '📷 Scan with camera'}</button>}
-    {cam && <video id="scanv" playsInline muted style={{ width: '100%', marginTop: 10, borderRadius: 10 }} />}
+    {cam ? <QrScanner key={n} onCode={go} /> : null}
+    <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setCam(!cam)}>{cam ? 'Stop camera' : '📷 Scan with camera'}</button>
     <form className="row" style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); go(code); }}>
-      <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Tag code or job number" autoFocus style={{ flex: 1 }} /><button className="btn">Open</button>
+      <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Tag code or job number" style={{ flex: 1 }} /><button className="btn">Open</button>
     </form>
   </div>);
 }
@@ -112,16 +159,17 @@ function Staff() {
       <div className="grid">
         <Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
         <Field label="Phone (used to sign in)"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required /></Field>
-        <Field label="Role"><select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{['receptionist', 'technician', 'cashier', 'owner'].map((r) => <option key={r}>{r}</option>)}</select></Field>
+        <Field label="Role"><select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{['receptionist', 'storekeeper', 'technician', 'cashier', 'owner'].map((r) => <option key={r} value={r}>{ROLE_NAME[r]}</option>)}</select></Field>
         <Field label="Password (8+ characters)"><input value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} minLength={8} required /></Field>
       </div><button className="btn">Add staff</button>
     </form>
-    <div className="card scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Status</th><th /></tr></thead><tbody>
-      {(data || []).map((u) => <tr key={u.id}><td>{u.name}</td><td>{u.phone}</td><td>{u.role}</td><td>{u.active ? 'Active' : 'Disabled'}</td>
+    <div className="card scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead><tbody>
+      {(data || []).map((u) => <tr key={u.id}><td>{u.name}</td><td>{u.phone}</td><td className="small">{u.email ? <>{u.email} {u.email_verified ? '✔' : ''}</> : <span className="muted">not confirmed yet</span>}</td>
+        <td><select value={u.role} onChange={(e) => change(u, { role: e.target.value })} style={{ width: 'auto' }}>{Object.entries(ROLE_NAME).map(([r, t]) => <option key={r} value={r}>{t}</option>)}</select></td><td>{u.active ? 'Active' : 'Disabled'}</td>
         <td className="row"><button className="btn sm ghost" onClick={() => change(u, { active: !u.active })}>{u.active ? 'Disable' : 'Enable'}</button>
           <button className="btn sm ghost" onClick={() => { const p = prompt(`New password for ${u.name} (8+ characters)`); if (p) change(u, { password: p }); }}>Reset password</button></td></tr>)}
     </tbody></table></div>
-    <p className="small muted">Roles: <b>receptionist</b> checks cars in and out · <b>technician</b> diagnoses, programs brainboxes and keys (only they and the owner can open ECU files and key PINs) · <b>cashier</b> takes payments · <b>owner</b> everything, staff and backups.</p>
+    <p className="small muted">Roles: <b>Receptionist</b> checks cars in, confirms customer emails, shares job cards, sends customers to the cashier · <b>Store manager</b> signs for cars / devices and parts, receives stock with the supplier invoice · <b>Technician</b> diagnoses, repairs, programs brainboxes and keys, saves device data (only they and the owner open ECU files and key PINs) · <b>Cashier</b> takes payment and hands over · <b>Owner</b> everything. Each person confirms their own email the first time they sign in.</p>
   </>);
 }
 
@@ -145,13 +193,16 @@ function Backups() {
 }
 
 export default function App() {
-  const authed = !!me();
+  const u = me(); const authed = !!u;
+  useEffect(() => { if (authed) get('/me').then((x) => setSession(token(), { ...me(), ...x })).catch(() => {}); }, [authed]);
+  if (authed && u.email_required && !u.email_verified) return <Routes><Route path="/login" element={<Login />} /><Route path="*" element={<EmailGate />} /></Routes>;
   return (<Routes>
     <Route path="/login" element={<Login />} />
     <Route path="/print/:id/:what" element={authed ? <Print /> : <Navigate to="/login" />} />
     <Route path="*" element={authed ? <Shell><Routes>
-      <Route path="/" element={<Dashboard />} />
-      <Route path="/check-in" element={<CheckIn />} />
+      <Route path="/" element={<Home />} />
+      <Route path="/check-in" element={can('owner', 'receptionist') ? <CheckIn /> : <Navigate to="/" />} />
+      <Route path="/stock" element={<Stock />} />
       <Route path="/jobs" element={<Jobs />} />
       <Route path="/jobs/:id" element={<Job />} />
       <Route path="/vehicles" element={<Vehicles />} />
@@ -159,8 +210,8 @@ export default function App() {
       <Route path="/customers" element={<Customers />} />
       <Route path="/customers/:id" element={<Customer />} />
       <Route path="/scan" element={<Scan />} />
-      <Route path="/staff" element={<Staff />} />
-      <Route path="/backups" element={<Backups />} />
+      <Route path="/staff" element={can('owner') ? <Staff /> : <Navigate to="/" />} />
+      <Route path="/backups" element={can('owner') ? <Backups /> : <Navigate to="/" />} />
       <Route path="*" element={<Navigate to="/" />} />
     </Routes></Shell> : <Navigate to="/login" />} />
   </Routes>);

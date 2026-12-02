@@ -45,6 +45,7 @@ async function send(method, url, body, isForm) {
   const res = await fetch(`/api${url}`, { method, headers, body: body === undefined ? undefined : isForm ? body : JSON.stringify(body) });
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
   if (res.status === 401 && !url.startsWith('/auth') && !url.startsWith('/setup')) { setSession(null); window.location.href = '/login'; }
+  if (res.status === 403 && data?.code === 'EMAIL_UNVERIFIED' && me()?.email_verified !== false) { setSession(token(), { ...me(), email_required: true, email_verified: false }); window.location.href = '/'; }
   if (!res.ok) throw new ApiError(data?.error || `Error ${res.status}`, res.status, data);
   return data;
 }
@@ -73,14 +74,20 @@ export async function write(method, url, body) {
   }
 }
 
-/** Upload a file (photo, ECU dump…); queued with the file itself when offline. */
-export async function upload(fields, file) {
-  const fd = new FormData();
-  Object.entries(fields).forEach(([k, v]) => v != null && fd.append(k, v));
-  fd.append('file', file, file.name || 'photo.jpg');
-  try { return await send('POST', '/files', fd, true); } catch (e) {
+/** Sent now or refused: for things that need the internet (email codes…). */
+export const post = (url, body) => send('POST', url, body).catch((e) => { throw e.status ? e : new ApiError('This needs the internet. Try again when you are online.', 0); });
+
+/** Upload a file (photo, ECU dump, supplier invoice…); queued with the file itself when offline. */
+export async function upload(fields, file, url = '/files') {
+  const form = () => {
+    const fd = new FormData();
+    Object.entries(fields).forEach(([k, v]) => v != null && fd.append(k, v));
+    if (file) fd.append('file', file, file.name || 'photo.jpg');
+    return fd;
+  };
+  try { return await send('POST', url, form(), true); } catch (e) {
     if (e.status) throw e;
-    await store('queue', 'readwrite', (s) => s.add({ method: 'UPLOAD', url: '/files', fields, file, name: file.name, at: Date.now() }));
+    await store('queue', 'readwrite', (s) => s.add({ method: 'UPLOAD', url, fields, file, name: file?.name, at: Date.now() }));
     notify();
     return { ...fields, queued: true };
   }
@@ -100,8 +107,8 @@ export async function flush() {
         if (it.method === 'UPLOAD') {
           const fd = new FormData();
           Object.entries(it.fields).forEach(([k, v]) => v != null && fd.append(k, v));
-          fd.append('file', it.file, it.name || 'file');
-          await send('POST', '/files', fd, true);
+          if (it.file) fd.append('file', it.file, it.name || 'file');
+          await send('POST', it.url || '/files', fd, true);
         } else await send(it.method, it.url, it.body);
       } catch (e) {
         if (!e.status) break; // still offline: try again later
@@ -129,6 +136,14 @@ export async function openFile(id, name, inline) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return null;
 }
+/** Open a protected file (e.g. a supplier invoice) in a new tab. */
+export async function openUrl(url) {
+  const w = window.open('', '_blank');
+  const res = await fetch(`/api${url}`, { headers: { Authorization: `Bearer ${token()}` } });
+  if (!res.ok) { w?.close(); throw new Error('Could not open the file'); }
+  const href = URL.createObjectURL(await res.blob());
+  if (w) w.location.href = href; else window.location.href = href;
+}
 export async function download(url, name) {
   const res = await fetch(`/api${url}`, { headers: { Authorization: `Bearer ${token()}` } });
   if (!res.ok) throw new Error('Download failed');
@@ -143,5 +158,7 @@ export const STATUS = {
   approved: ['Approved', '#0891b2'], in_progress: ['In progress', '#0b4fd6'], quality_check: ['Quality check', '#9333ea'],
   ready: ['Ready for pickup', '#16a34a'], released: ['Released', '#334155'], cancelled: ['Cancelled', '#b91c1c'],
 };
+export const ROLE_NAME = { owner: 'Owner', receptionist: 'Receptionist', technician: 'Technician', cashier: 'Cashier', storekeeper: 'Store manager' };
+export const PLACE_NAME = { reception: 'Reception', store: 'Store', workshop: 'Workshop', customer: 'With the customer' };
 export const vehicleName = (v) => (v?.kind === 'device' ? [v.device_type || 'Device', v.serial_number].filter(Boolean).join(' · ')
   : [v?.make, v?.model, v?.year].filter(Boolean).join(' ') || 'Vehicle');

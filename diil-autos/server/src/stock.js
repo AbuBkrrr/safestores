@@ -1,0 +1,124 @@
+// Store: parts and supplies. The store manager receives deliveries (with a
+// photo / scan of the supplier's invoice), and parts used on a job are taken
+// out of stock and added to the customer's bill.
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const multer = require('multer');
+const { db, uuid, now, isId, audit, FILES_DIR } = require('./db');
+const { allow } = require('./auth');
+const { S, idOr, wrap, fail, event, touch, total } = require('./lib');
+
+const r = express.Router();
+const DIR = path.join(FILES_DIR, '_stock');
+const upload = multer({ dest: path.join(FILES_DIR, '.incoming'), limits: { fileSize: 25 * 1024 * 1024 } });
+const num = (v, d = 0) => (v === '' || v == null || Number.isNaN(Number(v)) ? d : Number(v));
+const STORE = ['owner', 'storekeeper'];
+
+r.get('/stock', (req, res) => {
+  const q = String(req.query.q || '').trim(); const like = `%${q.replace(/[%_]/g, '')}%`;
+  res.json(db.prepare(`SELECT *, (reorder_level IS NOT NULL AND qty <= reorder_level) AS low FROM stock_items
+    WHERE ? = '' OR name LIKE ? OR part_number LIKE ? OR barcode = ? ORDER BY name LIMIT 500`).all(q, like, like, q));
+});
+
+function saveItem(b, userId) {
+  if (!S(b.name, 120)) throw fail(400, 'Item name is needed');
+  const id = idOr(b.id);
+  db.prepare(`INSERT INTO stock_items (id, name, part_number, barcode, unit, cost, price, location, reorder_level) VALUES (?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET name = excluded.name, part_number = excluded.part_number, barcode = excluded.barcode, unit = excluded.unit,
+      cost = excluded.cost, price = excluded.price, location = excluded.location, reorder_level = excluded.reorder_level, updated_at = ?`)
+    .run(id, S(b.name, 120), S(b.part_number, 80), S(b.barcode, 80), S(b.unit, 20) || 'pcs', Math.max(0, num(b.cost)), Math.max(0, num(b.price)),
+      S(b.location, 60), b.reorder_level === '' || b.reorder_level == null ? null : Math.max(0, num(b.reorder_level)), now());
+  audit(userId, 'stock.item_saved', 'stock', id);
+  return id;
+}
+r.post('/stock', allow(...STORE), wrap((req, res) => res.status(201).json({ id: saveItem(req.body || {}, req.user.id) })));
+r.patch('/stock/:id', allow(...STORE), wrap((req, res) => {
+  const it = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(req.params.id);
+  if (!it) return res.status(404).json({ error: 'Not found' });
+  const b = req.body || {};
+  saveItem({ ...it, ...b, id: it.id }, req.user.id);
+  if (b.qty !== undefined && num(b.qty, it.qty) !== it.qty) { // a count / correction
+    const diff = num(b.qty) - it.qty;
+    db.prepare('UPDATE stock_items SET qty = ? WHERE id = ?').run(num(b.qty), it.id);
+    db.prepare("INSERT INTO stock_moves (id, item_id, kind, qty, note, user_id) VALUES (?,?,'adjust',?,?,?)").run(uuid(), it.id, diff, S(b.note, 200) || 'Stock count', req.user.id);
+  }
+  res.json(db.prepare('SELECT * FROM stock_items WHERE id = ?').get(it.id));
+}));
+r.get('/stock/:id/moves', (req, res) => res.json(db.prepare(`SELECT m.*, u.name AS user_name, j.number AS job_number, s.invoice_no, s.supplier
+  FROM stock_moves m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN jobs j ON j.id = m.job_id LEFT JOIN stock_receipts s ON s.id = m.receipt_id
+  WHERE m.item_id = ? ORDER BY m.created_at DESC LIMIT 200`).all(req.params.id)));
+
+// A delivery: supplier invoice (photo / PDF) + its lines. New items are created on the way.
+r.post('/stock/receipts', allow(...STORE), upload.single('file'), wrap((req, res) => {
+  const b = req.body || {}; const f = req.file;
+  const clean = () => f && fs.rm(f.path, () => {});
+  if (isId(b.id) && db.prepare('SELECT 1 FROM stock_receipts WHERE id = ?').get(b.id)) { clean(); return res.json({ id: b.id }); } // offline replay
+  let lines;
+  try { lines = typeof b.lines === 'string' ? JSON.parse(b.lines) : b.lines; } catch { lines = null; }
+  lines = (Array.isArray(lines) ? lines : []).filter((l) => (S(l.name) || isId(l.item_id)) && num(l.qty) > 0).slice(0, 300);
+  if (!lines.length) { clean(); return res.status(400).json({ error: 'Add at least one item with a quantity' }); }
+  const id = idOr(b.id);
+  let stored = null;
+  if (f) {
+    if (!/^(image\/|application\/pdf)/.test(f.mimetype || '')) { clean(); return res.status(400).json({ error: 'The invoice must be a photo or a PDF' }); }
+    fs.mkdirSync(DIR, { recursive: true });
+    stored = `${id}${path.extname(f.originalname || '').slice(0, 8).replace(/[^.\w]/g, '') || (f.mimetype === 'application/pdf' ? '.pdf' : '.jpg')}`;
+    fs.renameSync(f.path, path.join(DIR, stored));
+  }
+  db.transaction(() => {
+    const totalCost = lines.reduce((a, l) => a + num(l.qty) * Math.max(0, num(l.unit_cost)), 0);
+    db.prepare('INSERT INTO stock_receipts (id, supplier, invoice_no, invoice_date, total, file_name, file_stored, file_mime, note, user_id) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(id, S(b.supplier, 120), S(b.invoice_no, 60), S(b.invoice_date, 20), Math.round(totalCost * 100) / 100, f ? S(f.originalname, 200) : null, stored, f ? S(f.mimetype, 80) : null, S(b.note, 1000), req.user.id);
+    for (const l of lines) {
+      let item = isId(l.item_id) ? db.prepare('SELECT * FROM stock_items WHERE id = ?').get(l.item_id) : null;
+      if (!item && S(l.part_number)) item = db.prepare('SELECT * FROM stock_items WHERE part_number = ? COLLATE NOCASE').get(S(l.part_number));
+      if (!item) item = db.prepare('SELECT * FROM stock_items WHERE name = ? COLLATE NOCASE').get(S(l.name, 120));
+      const itemId = item ? item.id : saveItem({ name: l.name, part_number: l.part_number, unit: l.unit, price: l.price, location: l.location }, req.user.id);
+      db.prepare('UPDATE stock_items SET qty = qty + ?, cost = CASE WHEN ? > 0 THEN ? ELSE cost END, price = CASE WHEN ? > 0 THEN ? ELSE price END, updated_at = ? WHERE id = ?')
+        .run(num(l.qty), num(l.unit_cost), num(l.unit_cost), num(l.price), num(l.price), now(), itemId);
+      db.prepare("INSERT INTO stock_moves (id, item_id, receipt_id, kind, qty, unit_cost, user_id) VALUES (?,?,?,'received',?,?,?)").run(uuid(), itemId, id, num(l.qty), Math.max(0, num(l.unit_cost)), req.user.id);
+    }
+  })();
+  audit(req.user.id, 'stock.received', 'stock_receipt', id, `${lines.length} lines`);
+  res.status(201).json({ id });
+}));
+r.get('/stock/receipts', (req, res) => res.json(db.prepare(`SELECT s.*, u.name AS user_name, (SELECT COUNT(*) FROM stock_moves m WHERE m.receipt_id = s.id) AS lines
+  FROM stock_receipts s LEFT JOIN users u ON u.id = s.user_id ORDER BY s.created_at DESC LIMIT 200`).all()));
+r.get('/stock/receipts/:id', (req, res) => {
+  const s = db.prepare('SELECT * FROM stock_receipts WHERE id = ?').get(req.params.id);
+  if (!s) return res.status(404).json({ error: 'Not found' });
+  s.lines = db.prepare('SELECT m.*, i.name, i.part_number, i.unit FROM stock_moves m JOIN stock_items i ON i.id = m.item_id WHERE m.receipt_id = ?').all(s.id);
+  res.json(s);
+});
+r.get('/stock/receipts/:id/file', (req, res) => {
+  const s = db.prepare('SELECT * FROM stock_receipts WHERE id = ?').get(req.params.id);
+  const p = s?.file_stored && path.join(DIR, s.file_stored);
+  if (!p || !fs.existsSync(p)) return res.status(404).json({ error: 'No invoice file' });
+  res.type(s.file_mime || 'application/octet-stream').sendFile(p);
+});
+
+// Use a part from the store on a job: stock goes down, the part goes on the customer's bill.
+r.post('/stock/:id/issue', allow('owner', 'storekeeper', 'technician'), wrap((req, res) => {
+  const b = req.body || {};
+  const it = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(req.params.id);
+  const j = db.prepare('SELECT id, number, status FROM jobs WHERE id = ?').get(b.job_id);
+  if (!it || !j) return res.status(404).json({ error: 'Item or job not found' });
+  if (['released', 'cancelled'].includes(j.status)) return res.status(400).json({ error: 'This job is closed' });
+  const moveId = idOr(b.id);
+  if (db.prepare('SELECT 1 FROM stock_moves WHERE id = ?').get(moveId)) return res.json({ id: moveId, ...total(j.id) }); // offline replay
+  const qty = num(b.qty, 1);
+  if (!(qty > 0)) return res.status(400).json({ error: 'Quantity is needed' });
+  if (qty > it.qty) return res.status(400).json({ error: `Only ${it.qty} ${it.unit} of ${it.name} in the store` });
+  const price = b.unit_price === '' || b.unit_price == null ? it.price : Math.max(0, num(b.unit_price));
+  db.transaction(() => {
+    db.prepare('UPDATE stock_items SET qty = qty - ?, updated_at = ? WHERE id = ?').run(qty, now(), it.id);
+    db.prepare("INSERT INTO stock_moves (id, item_id, job_id, kind, qty, unit_cost, user_id) VALUES (?,?,?,'used',?,?,?)").run(moveId, it.id, j.id, -qty, it.cost, req.user.id);
+    db.prepare("INSERT INTO job_items (id, job_id, kind, description, qty, unit_price) VALUES (?,?,'part',?,?,?)").run(uuid(), j.id, `${it.name}${it.part_number ? ` (${it.part_number})` : ''}`, qty, price);
+    event(j.id, 'part_used', `${qty} ${it.unit} ${it.name} from the store`, req.user.id);
+    touch(j.id);
+  })();
+  res.status(201).json({ id: moveId, ...total(j.id) });
+}));
+
+module.exports = r;
