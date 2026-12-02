@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { get, download, me, when, vehicleName, openFile, STATUS } from '../api.js';
-import { Chip, Err, Photo, useData } from '../components/ui.jsx';
+import { get, write, download, me, when, vehicleName, openFile, STATUS } from '../api.js';
+import { Chip, Err, Photo, useData, EmailConfirm } from '../components/ui.jsx';
 
 function SearchBox({ q, setQ, placeholder }) {
   return <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} style={{ marginBottom: 12 }} />;
@@ -57,13 +57,18 @@ export function Customers() {
 
 export function Customer() {
   const { id } = useParams(); const canExport = ['owner', 'receptionist'].includes(me().role);
-  const { data: c, error } = useData(() => get(`/customers/${id}`), [id]);
+  const { data: c, error, reload } = useData(() => get(`/customers/${id}`), [id]);
+  const [email, setEmail] = useState(null); const [msg, setMsg] = useState(null);
   if (error) return <Err e={error} />;
   if (!c) return <p className="muted">Loading…</p>;
+  const saveEmail = async (t, em) => { try { await write('PATCH', `/customers/${c.id}`, { name: c.name, phone: c.phone, address: c.address, notes: c.notes, email: em, email_token: t }); setMsg('Email confirmed. Job cards, quotes and invoices will be emailed.'); setEmail(null); reload(); } catch (x) { setMsg(x.message); } };
   return (<>
     <div className="card"><div className="row between"><h1>{c.name}</h1>
       {canExport && <button className="btn ghost" onClick={() => download(`/customers/${c.id}/export`, `customer-${c.name}.tar.gz`).catch((x) => alert(x.message))}>⬇ Export all their data & files</button>}</div>
-      <p>{[c.phone, c.email, c.address].filter(Boolean).join(' · ')}</p></div>
+      <p>{[c.phone, c.address].filter(Boolean).join(' · ')}</p>
+      {msg && <div className="ok">{msg}</div>}
+      {canExport && <EmailConfirm label="Email" email={email ?? c.email ?? ''} verified={email === null && !!c.email_verified} onEmail={setEmail} onVerified={saveEmail} />}
+      {!canExport && c.email && <p>{c.email}</p>}</div>
     <div className="card list"><h2>Vehicles & devices</h2>{c.vehicles.map((v) => <Link key={v.id} className="item" to={`/vehicles/${v.id}`}><span>{vehicleName(v)} {v.plate}</span><span className="small muted">{v.vin}</span></Link>)}</div>
     <div className="card list"><h2>Jobs</h2>{c.jobs.map((j) => <Link key={j.id} className="item" to={`/jobs/${j.id}`}><span><b>{j.number}</b></span><span><Chip status={j.status} /> <span className="small muted">{when(j.created_at)}</span></span></Link>)}</div>
   </>);

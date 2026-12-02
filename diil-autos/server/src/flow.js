@@ -1,0 +1,104 @@
+// The way a job moves through the workshop:
+// - digital hand-overs between reception, the store and the workshop (the receiver accepts);
+// - in-app notifications;
+// - reception sends the customer to the cashier;
+// - job card / quote / invoice emailed to the customer.
+const express = require('express');
+const { db, uuid, now, audit } = require('./db');
+const { allow } = require('./auth');
+const { S, wrap, event, touch, PLACE_ROLE, PLACE_NAME, notify, emailCustomer } = require('./lib');
+
+const r = express.Router();
+const myPlace = (u) => Object.keys(PLACE_ROLE).find((p) => PLACE_ROLE[p] === u.role);
+const canAccept = (h, u) => u.role === 'owner' || h.to_user_id === u.id || (!h.to_user_id && PLACE_ROLE[h.to_place] === u.role);
+
+r.post('/jobs/:id/handover', wrap((req, res) => {
+  const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(req.params.id);
+  if (!j) return res.status(404).json({ error: 'Job not found' });
+  if (['released', 'cancelled'].includes(j.status)) return res.status(400).json({ error: 'This job is closed' });
+  const b = req.body || {};
+  if (!PLACE_ROLE[b.to_place]) return res.status(400).json({ error: 'Hand it to reception, the store or the workshop' });
+  if (req.user.role !== 'owner' && j.custody !== myPlace(req.user) && j.custody_user_id !== req.user.id) {
+    return res.status(403).json({ error: `Only whoever has it now (${PLACE_NAME[j.custody] || j.custody}) can hand it over` });
+  }
+  if (b.to_place === j.custody && !b.to_user_id) return res.status(400).json({ error: `It is already at ${PLACE_NAME[j.custody]}` });
+  if (b.to_user_id && !db.prepare('SELECT 1 FROM users WHERE id = ? AND active = 1').get(b.to_user_id)) return res.status(400).json({ error: 'Unknown person' });
+  const id = uuid();
+  db.transaction(() => {
+    db.prepare("UPDATE handovers SET status = 'cancelled' WHERE job_id = ? AND status = 'pending'").run(j.id);
+    db.prepare('INSERT INTO handovers (id, job_id, from_place, to_place, from_user_id, to_user_id, note) VALUES (?,?,?,?,?,?,?)')
+      .run(id, j.id, j.custody, b.to_place, req.user.id, b.to_user_id || null, S(b.note, 500));
+    event(j.id, 'handover', `${PLACE_NAME[j.custody] || j.custody} → ${PLACE_NAME[b.to_place]}: waiting to be accepted${S(b.note) ? ` (${S(b.note, 200)})` : ''}`, req.user.id);
+    touch(j.id);
+  })();
+  notify({ users: b.to_user_id ? [b.to_user_id] : [], roles: b.to_user_id ? [] : [PLACE_ROLE[b.to_place]], except: req.user.id }, j.id,
+    `${j.number} is being handed to you (${PLACE_NAME[b.to_place]}) by ${req.user.name}. Accept it when you have it.`);
+  res.status(201).json({ id });
+}));
+
+r.post('/handovers/:id/accept', wrap((req, res) => {
+  const h = db.prepare('SELECT * FROM handovers WHERE id = ?').get(req.params.id);
+  if (!h || h.status !== 'pending') return res.status(400).json({ error: 'This hand-over is no longer open' });
+  if (!canAccept(h, req.user)) return res.status(403).json({ error: 'This hand-over is for someone else' });
+  const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(h.job_id);
+  db.transaction(() => {
+    db.prepare("UPDATE handovers SET status = 'accepted', accepted_by = ?, accepted_at = ? WHERE id = ?").run(req.user.id, now(), h.id);
+    db.prepare('UPDATE jobs SET custody = ?, custody_user_id = ?, updated_at = ? WHERE id = ?').run(h.to_place, req.user.id, now(), j.id);
+    if (h.to_place === 'workshop' && !j.technician_id && req.user.role === 'technician') db.prepare('UPDATE jobs SET technician_id = ? WHERE id = ?').run(req.user.id, j.id);
+    event(j.id, 'handover', `${PLACE_NAME[h.from_place] || h.from_place} → ${PLACE_NAME[h.to_place]}: received by ${req.user.name}`, req.user.id);
+  })();
+  audit(req.user.id, 'handover.accepted', 'job', j.id, `${h.from_place}→${h.to_place}`);
+  notify({ users: [h.from_user_id], except: req.user.id }, j.id, `${req.user.name} received ${j.number} (${PLACE_NAME[h.to_place]})`);
+  res.json({ ok: true });
+}));
+
+r.post('/handovers/:id/cancel', wrap((req, res) => {
+  const h = db.prepare('SELECT * FROM handovers WHERE id = ?').get(req.params.id);
+  if (!h || h.status !== 'pending') return res.status(400).json({ error: 'This hand-over is no longer open' });
+  if (h.from_user_id !== req.user.id && req.user.role !== 'owner') return res.status(403).json({ error: 'Only the sender can cancel it' });
+  db.prepare("UPDATE handovers SET status = 'cancelled' WHERE id = ?").run(h.id);
+  event(h.job_id, 'handover', `Hand-over to ${PLACE_NAME[h.to_place]} cancelled`, req.user.id);
+  res.json({ ok: true });
+}));
+
+/** Hand-overs waiting for me to accept, and the ones I sent that are not accepted yet. */
+r.get('/handovers', (req, res) => {
+  const rows = db.prepare(`SELECT h.*, j.number, j.status AS job_status, v.kind, v.make, v.model, v.plate, v.device_type, f.name AS from_name, t.name AS to_name
+    FROM handovers h JOIN jobs j ON j.id = h.job_id JOIN vehicles v ON v.id = j.vehicle_id LEFT JOIN users f ON f.id = h.from_user_id LEFT JOIN users t ON t.id = h.to_user_id
+    WHERE h.status = 'pending' ORDER BY h.created_at`).all();
+  res.json({ incoming: rows.filter((h) => canAccept(h, req.user) && h.from_user_id !== req.user.id), outgoing: rows.filter((h) => h.from_user_id === req.user.id) });
+});
+
+r.get('/notifications', (req, res) => res.json({
+  unread: db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(req.user.id).n,
+  items: db.prepare('SELECT n.*, j.number FROM notifications n LEFT JOIN jobs j ON j.id = n.job_id WHERE n.user_id = ? ORDER BY n.created_at DESC LIMIT 40').all(req.user.id),
+}));
+r.post('/notifications/read', (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.slice(0, 200) : null;
+  if (ids?.length) db.prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN (${ids.map(() => '?').join(',')})`).run(now(), req.user.id, ...ids);
+  else db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(now(), req.user.id);
+  res.json({ ok: true });
+});
+
+// The customer came back: reception checks them and sends them to the cashier; the store brings the car / device out.
+r.post('/jobs/:id/to-cashier', allow('owner', 'receptionist'), wrap((req, res) => {
+  const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(req.params.id);
+  if (!j) return res.status(404).json({ error: 'Job not found' });
+  if (j.status !== 'ready') return res.status(400).json({ error: 'The job is not ready for pickup yet' });
+  db.prepare('UPDATE jobs SET at_cashier_at = ?, updated_at = ? WHERE id = ?').run(now(), now(), j.id);
+  event(j.id, 'at_cashier', `${S(req.body?.collected_by, 120) || 'Customer'} is here to collect: sent to the cashier`, req.user.id);
+  notify({ roles: ['cashier'], except: req.user.id }, j.id, `Customer for ${j.number} is coming to pay and collect`);
+  notify({ roles: ['storekeeper'], except: req.user.id }, j.id, `Customer is here for ${j.number}: bring it out for collection`);
+  res.json({ ok: true });
+}));
+
+// Send the job card, quote or invoice to the customer's (confirmed) email.
+r.post('/jobs/:id/email', allow('owner', 'receptionist', 'cashier'), wrap(async (req, res) => {
+  if (!db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: 'Job not found' });
+  const what = ['card', 'quote', 'ready', 'invoice'].includes(req.body?.what) ? req.body.what : 'invoice';
+  const out = await emailCustomer(req.params.id, what);
+  if (!out.sent) return res.status(400).json({ error: out.reason });
+  res.json(out);
+}));
+
+module.exports = r;

@@ -1,25 +1,30 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { get, write, upload, uuid, me, money, when, vehicleName, openFile } from '../api.js';
-import { Chip, Err, Field, Photo, useData } from '../components/ui.jsx';
+import { get, write, post, upload, uuid, me, money, when, vehicleName, openFile, PLACE_NAME } from '../api.js';
+import { Chip, Err, Field, Photo, useData, CameraButton } from '../components/ui.jsx';
+import { Handovers } from './Home.jsx';
 
+// Next steps, and who takes them: technicians move the work, reception records the customer's answer.
+const TECH = ['owner', 'technician']; const FRONT = ['owner', 'receptionist'];
 const NEXT = {
-  received: [['diagnosing', 'Start diagnosis']],
-  diagnosing: [['awaiting_approval', 'Send quote to customer']],
-  awaiting_approval: [['approved', 'Customer approved'], ['cancelled', 'Customer declined']],
-  approved: [['in_progress', 'Start work']],
-  in_progress: [['quality_check', 'Work done → quality check']],
-  quality_check: [['ready', 'Passed → ready for pickup'], ['in_progress', 'Back to work']],
+  received: [['diagnosing', 'Start diagnosis', TECH]],
+  diagnosing: [['awaiting_approval', 'Quote ready → ask the customer', TECH]],
+  awaiting_approval: [['approved', 'Customer approved', FRONT], ['cancelled', 'Customer declined', FRONT]],
+  approved: [['in_progress', 'Start work', TECH]],
+  in_progress: [['quality_check', 'Work done → quality check', TECH]],
+  quality_check: [['ready', 'Passed → job done, ready for pickup', TECH], ['in_progress', 'Back to work', TECH]],
   ready: [], released: [], cancelled: [],
 };
 const KIND_LABEL = { photo: 'Photo', ecu_original: 'ECU original read', ecu_modified: 'ECU written file', key_data: 'Key data', device_file: 'Device file', diagnostic: 'Diagnostic report', document: 'Document', other: 'Other' };
 
 export default function Job() {
   const { id } = useParams(); const [sp] = useSearchParams();
-  const u = me(); const tech = ['owner', 'technician'].includes(u.role); const money_ = ['owner', 'receptionist', 'cashier'].includes(u.role);
+  const u = me(); const is = (...r) => r.includes(u.role);
+  const tech = is('owner', 'technician'); const front = is('owner', 'receptionist'); const cash = is('owner', 'cashier'); const store = is('owner', 'storekeeper');
+  useEffect(() => { if (window.location.hash === '#pay') setTimeout(() => document.getElementById('pay')?.scrollIntoView({ behavior: 'smooth' }), 400); }, []);
   const { data: j, error, reload } = useData(() => get(`/jobs/${id}`), [id]);
   const staff = useData(() => get('/users'), []);
-  const [err, setErr] = useState(null); const [msg, setMsg] = useState(sp.get('new') ? 'Job card created. Print the tags and the customer slip below.' : null);
+  const [err, setErr] = useState(null); const [msg, setMsg] = useState(sp.get('new') ? 'Job card created. Print the tags, share the job card with the customer, and hand it to the store manager.' : null);
   const act = async (fn, okMsg) => { setErr(null); try { const r = await fn(); setMsg(r?.queued ? 'Saved on this device; it will be sent when the internet is back.' : okMsg || null); reload(); } catch (x) { setErr(x); } };
 
   if (error) return <Err e={error} />;
@@ -33,35 +38,42 @@ export default function Job() {
     <div className="card">
       <div className="row between"><h1 style={{ margin: 0 }}>{j.number} <Chip status={j.status} /></h1>
         <div className="row noprint">
-          <Link className="btn sm ghost" to={`/print/${j.id}/labels`}>🏷️ Print tags</Link>
-          <Link className="btn sm ghost" to={`/print/${j.id}/slip`}>🧾 Customer slip</Link>
-          <Link className="btn sm ghost" to={`/print/${j.id}/invoice`}>Invoice</Link>
+          {(front || store) && <Link className="btn sm ghost" to={`/print/${j.id}/labels`}>🏷️ Print tags</Link>}
+          {(front || cash) && <Link className="btn sm ghost" to={`/print/${j.id}/slip`}>🧾 Job card / slip</Link>}
+          {(front || cash) && <Link className="btn sm ghost" to={`/print/${j.id}/invoice`}>Invoice</Link>}
         </div></div>
       <div className="grid" style={{ marginTop: 10 }}>
         <div><b><Link to={`/vehicles/${j.vehicle_id}`}>{vehicleName(j)}</Link></b><div className="muted small">{[j.plate, j.vin && `VIN ${j.vin}`, j.color].filter(Boolean).join(' · ')}</div></div>
-        <div><b><Link to={`/customers/${j.customer_id}`}>{j.customer_name}</Link></b><div className="small">{j.customer_phone} {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">WhatsApp</a>}</div></div>
+        <div><b>{front || cash ? <Link to={`/customers/${j.customer_id}`}>{j.customer_name}</Link> : j.customer_name}</b><div className="small">{j.customer_phone} {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">WhatsApp</a>}</div>
+          {j.customer_email && <div className="small">{j.customer_email} {j.customer_email_verified ? <span className="pill ok-pill">✔ confirmed</span> : <Link to={`/customers/${j.customer_id}`} className="pill">not confirmed: confirm</Link>}</div>}</div>
         <div className="small">In: {when(j.created_at)}<br />Promised: {when(j.promised_at)}{j.mileage && <><br />Mileage: {j.mileage} km · Fuel {j.fuel_level || '—'}</>}</div>
       </div>
       {j.complaint && <p><b>Complaint:</b> {j.complaint}</p>}
       {(j.items_left || j.damage_notes) && <p className="small">{j.items_left && <>Items in car: {j.items_left}. </>}{j.damage_notes && <>Damage on arrival: {j.damage_notes}</>}</p>}
-      {!closed && <div className="row noprint">{(NEXT[j.status] || []).map(([s, t]) => <button key={s} className={`btn ${s === 'cancelled' ? 'red' : ''}`}
+      {!closed && <div className="row noprint">{(NEXT[j.status] || []).filter(([, , who]) => who.includes(u.role)).map(([s, t]) => <button key={s} className={`btn ${s === 'cancelled' ? 'red' : ''}`}
         onClick={() => act(() => write('POST', `/jobs/${j.id}/status`, { status: s, ...(s === 'approved' ? { approved_by: prompt('How did the customer approve? (in person, phone call, WhatsApp…)', 'phone call') || 'in person' } : {}) }))}>{t}</button>)}
         {j.status !== 'cancelled' && ['owner', 'receptionist'].includes(u.role) && j.status !== 'awaiting_approval' && <button className="btn ghost" style={{ color: "var(--red)", borderColor: "var(--red)" }}
-          onClick={() => confirm('Cancel this job?') && act(() => write('POST', `/jobs/${j.id}/status`, { status: 'cancelled', note: prompt('Why?') || '' }))}>Cancel job</button>}</div>}
+          onClick={() => confirm('Cancel this job?') && act(() => write('POST', `/jobs/${j.id}/status`, { status: 'cancelled', note: prompt('Why?') || '' }))}>Cancel job</button>}
+        {j.status === 'ready' && front && !j.at_cashier_at && <button className="btn green" onClick={() => { const who = prompt('Who is collecting? Check their release code / ID first.', j.customer_name); if (who != null) act(() => write('POST', `/jobs/${j.id}/to-cashier`, { collected_by: who }), 'Sent to the cashier; the store manager is bringing it out.'); }}>Customer is here → send to cashier</button>}
+        {j.status === 'ready' && j.at_cashier_at && <span className="pill ok-pill">Customer sent to the cashier {when(j.at_cashier_at)}</span>}</div>}
     </div>
 
+    <Handovers jobId={j.id} onChange={reload} />
+    <Custody j={j} staff={staff.data || []} act={act} u={u} />
+    {(front || cash) && <Share j={j} act={act} />}
     <div className="grid">
-      <Assign j={j} staff={staff.data || []} act={act} />
-      <div className="card"><h2>Diagnosis</h2><Diagnosis j={j} act={act} disabled={!tech} /></div>
+      {(front || store) && <Assign j={j} staff={staff.data || []} act={act} />}
+      {u.role !== 'cashier' && <div className="card"><h2>Diagnosis / faults confirmed</h2><Diagnosis j={j} act={act} disabled={!tech} /></div>}
     </div>
 
-    <Quote j={j} act={act} canEdit={!closed} canDelete={money_} />
-    {(tech || j.ecu.length > 0) && <Ecu j={j} act={act} tech={tech} />}
-    {(tech || j.keys.length > 0) && <Keys j={j} act={act} tech={tech} />}
-    <DeviceFiles j={j} act={act} tech={tech} />
+    <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={front || cash} />
+    {(tech || store) && !closed && <Parts j={j} act={act} />}
+    {tech && <DeviceFiles j={j} act={act} tech={tech} />}
+    {tech && <Ecu j={j} act={act} tech={tech} />}
+    {tech && <Keys j={j} act={act} tech={tech} />}
     <Files j={j} act={act} tech={tech} />
-    <Tags j={j} act={act} />
-    {money_ && <Pay j={j} act={act} owner={u.role === 'owner'} />}
+    {(front || store) && <Tags j={j} act={act} />}
+    {(cash || is('receptionist', 'storekeeper')) && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
     <Timeline j={j} act={act} />
   </>);
 }
@@ -70,7 +82,7 @@ function Assign({ j, staff, act }) {
   const [bay, setBay] = useState(j.bay || '');
   return (<div className="card"><h2>Who & where</h2>
     <Field label="Technician"><select value={j.technician_id || ''} onChange={(e) => act(() => write('PATCH', `/jobs/${j.id}`, { technician_id: e.target.value || null }))}>
-      <option value="">— not assigned —</option>{staff.filter((s) => s.active && ['technician', 'owner'].includes(s.role)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+      <option value="">— not assigned —</option>{staff.filter((s) => s.active && s.role === 'technician').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
     <Field label="Kept at (bay / shelf)"><div className="row"><input value={bay} onChange={(e) => setBay(e.target.value)} style={{ flex: 1 }} />
       <button className="btn sm" onClick={() => act(() => write('PATCH', `/jobs/${j.id}`, { bay }), 'Location saved')}>Save</button></div></Field>
   </div>);
@@ -178,7 +190,8 @@ function Files({ j, act, tech }) {
       <td className="small muted">{(f.size / 1024).toFixed(1)} KB · SHA-256 {f.sha256.slice(0, 12)}…</td><td className="small">{when(f.created_at)}</td></tr>)}</tbody></table>}
     <div className="row noprint" style={{ marginTop: 10 }}>
       <select value={kind} onChange={(e) => setKind(e.target.value)} style={{ width: 200 }}>{Object.entries(KIND_LABEL).filter(([k]) => k !== 'device_file').filter(([k]) => tech || !['ecu_original', 'ecu_modified', 'key_data', 'device_file'].includes(k)).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
-      <input type="file" multiple accept={kind === 'photo' ? 'image/*' : undefined} capture={kind === 'photo' ? 'environment' : undefined} onChange={add} style={{ flex: 1 }} />
+      {kind === 'photo' && <CameraButton label="📷 Camera" onPhoto={(f) => act(() => upload({ id: uuid(), vehicle_id: j.vehicle_id, job_id: j.id, kind: 'photo', label: 'Photo' }, f), 'Photo saved.')} />}
+      <input type="file" multiple accept={kind === 'photo' ? 'image/*' : undefined} onChange={add} style={{ flex: 1 }} />
     </div>
   </div>);
 }
@@ -223,23 +236,25 @@ function Tags({ j, act }) {
   </div>);
 }
 
-function Pay({ j, act, owner }) {
+function Pay({ j, act, owner, canPay }) {
   const [p, setP] = useState({ amount: '', method: 'cash', reference: '' }); const [rel, setRel] = useState({ code: '', released_to: j.customer_name, allow_unpaid: false });
-  return (<div className="card"><h2>💳 Payment & release</h2>
+  return (<div className="card" id="pay"><h2>💳 Payment & hand-over to the customer</h2>
+    <p>Total {money(j.total)} · Paid {money(j.paid)} · <b style={{ color: j.balance > 0 ? 'var(--red)' : 'var(--green)' }}>Balance {money(j.balance)}</b></p>
     {j.payments.map((x) => <div key={x.id} className="small">{when(x.created_at)} · <b>{money(x.amount)}</b> by {x.method}{x.reference && ` (${x.reference})`} · {x.user_name}</div>)}
     {j.status !== 'released' && j.status !== 'cancelled' && <>
-      <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/payments`, { id: uuid(), ...p, amount: Number(p.amount) }), 'Payment recorded.').then(() => setP({ ...p, amount: '', reference: '' })); }}>
+      {canPay && <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/payments`, { id: uuid(), ...p, amount: Number(p.amount) }), 'Payment recorded.').then(() => setP({ ...p, amount: '', reference: '' })); }}>
         <input value={p.amount} onChange={(e) => setP({ ...p, amount: e.target.value })} type="number" min="1" step="any" placeholder={`Amount (balance ${money(j.balance)})`} required style={{ flex: 1, minWidth: 150 }} />
         <select value={p.method} onChange={(e) => setP({ ...p, method: e.target.value })} style={{ width: 120 }}><option value="cash">Cash</option><option value="transfer">Transfer</option><option value="pos">POS</option><option value="other">Other</option></select>
         <input value={p.reference} onChange={(e) => setP({ ...p, reference: e.target.value })} placeholder="Reference" style={{ width: 140 }} />
-        <button className="btn">Record payment</button></form>
+        <button className="btn">Record payment</button></form>}
       {j.status === 'ready' && <form style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 12 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/release`, rel), 'Released. Tags marked as with the customer.'); }}>
-        <h3>Release {j.kind === 'device' ? 'the device' : 'the car'}</h3>
+        <h3>Hand {j.kind === 'device' ? 'the device' : 'the car'} to the customer</h3>
         <p className="small muted">Ask for the 6-digit code on the customer's slip{j.release_code ? '' : ''}.</p>
         <div className="row"><input value={rel.code} onChange={(e) => setRel({ ...rel, code: e.target.value })} placeholder="Release code" inputMode="numeric" required style={{ width: 150 }} />
           <input value={rel.released_to} onChange={(e) => setRel({ ...rel, released_to: e.target.value })} placeholder="Collected by" style={{ flex: 1 }} />
           {owner && j.balance > 0 && <label className="row" style={{ margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={rel.allow_unpaid} onChange={(e) => setRel({ ...rel, allow_unpaid: e.target.checked })} /> Release with balance unpaid</label>}
           <button className="btn green">Release</button></div></form>}
+      {j.status === 'ready' && j.balance > 0.009 && !owner && <p className="small muted">The balance must be paid before release.</p>}
     </>}
     {j.status === 'released' && <p className="ok">Released {when(j.released_at)} to {j.released_to}.</p>}
   </div>);
@@ -251,5 +266,70 @@ function Timeline({ j, act }) {
     <form className="row noprint" style={{ marginBottom: 10 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/notes`, { note: n })).then(() => setN('')); }}>
       <input value={n} onChange={(e) => setN(e.target.value)} placeholder="Add a note…" required style={{ flex: 1 }} /><button className="btn sm">Add</button></form>
     <div className="timeline">{[...j.events].reverse().map((e) => <div key={e.id}><b>{e.type.replace(/_/g, ' ')}</b> {e.note && `— ${e.note}`}<div className="small muted">{when(e.created_at)} · {e.user_name || ''}</div></div>)}</div>
+  </div>);
+}
+
+/** Where the car / device is now, who signed for it, and handing it on. */
+function Custody({ j, staff, act, u }) {
+  const [to, setTo] = useState(''); const [person, setPerson] = useState(''); const [note, setNote] = useState('');
+  const mine = u.role === 'owner' || j.custody_user_id === u.id || { receptionist: 'reception', storekeeper: 'store', technician: 'workshop' }[u.role] === j.custody;
+  const closed = ['released', 'cancelled'].includes(j.status);
+  const pending = (j.handovers || []).find((h) => h.status === 'pending');
+  const places = ['reception', 'store', 'workshop'].filter((p) => p !== j.custody);
+  const people = staff.filter((s) => s.active && s.role === { workshop: 'technician', store: 'storekeeper', reception: 'receptionist' }[to]);
+  const suggest = j.custody === 'reception' ? 'store' : j.custody === 'workshop' ? 'store' : j.status === 'ready' ? 'reception' : 'workshop';
+  const send = (p) => act(() => write('POST', `/jobs/${j.id}/handover`, { to_place: p, to_user_id: person || null, note }), `Sent to ${PLACE_NAME[p]}. It moves when they accept it.`).then(() => { setTo(''); setPerson(''); setNote(''); });
+  return (<div className="card"><h2>📍 Where is it now?</h2>
+    <p><span className="place">{PLACE_NAME[j.custody] || j.custody}</span> {j.custody_user_name && <span className="muted">signed for by <b>{j.custody_user_name}</b></span>}
+      {pending && <span className="pill" style={{ marginLeft: 8 }}>being handed to {PLACE_NAME[pending.to_place]}{pending.to_name ? ` (${pending.to_name})` : ''}</span>}</p>
+    {!closed && mine && <div className="row noprint">
+      {places.map((p) => <button key={p} className={`btn sm ${p === suggest ? '' : 'ghost'}`} onClick={() => setTo(to === p ? '' : p)}>Hand to {PLACE_NAME[p] === 'Store' ? 'store manager' : PLACE_NAME[p] === 'Workshop' ? 'technician' : 'reception'}</button>)}
+    </div>}
+    {to && <div className="row" style={{ marginTop: 8 }}>
+      <select value={person} onChange={(e) => setPerson(e.target.value)} style={{ width: 200 }}><option value="">Anyone at {PLACE_NAME[to]}</option>{people.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (e.g. keys in drawer 3)" style={{ flex: 1 }} />
+      <button className="btn" onClick={() => send(to)}>Send</button></div>}
+    {(j.handovers || []).filter((h) => h.status === 'accepted').length > 0 && <div className="small muted" style={{ marginTop: 8 }}>
+      {(j.handovers || []).filter((h) => h.status === 'accepted').map((h) => <div key={h.id}>{when(h.accepted_at)} · {PLACE_NAME[h.from_place] || h.from_place} ({h.from_name}) → {PLACE_NAME[h.to_place]} ({h.accepted_name})</div>)}</div>}
+  </div>);
+}
+
+/** Send the job card / invoice to the customer: WhatsApp, email or print. */
+function Share({ j, act }) {
+  const [busy, setBusy] = useState(false);
+  const phone = String(j.customer_phone || '').replace(/\D/g, '').replace(/^0/, '234');
+  const ready = j.status === 'ready' || j.status === 'released';
+  const lines = [
+    `*DiiL Autos* · Job ${j.number}`, vehicleName(j) + (j.plate ? ` (${j.plate})` : ''),
+    j.complaint && `Complaint: ${j.complaint}`,
+    j.release_code && !ready && `Release code: *${j.release_code}* (keep it to collect)`,
+    ...(j.items.length ? ['', ...j.items.map((i) => `• ${i.description} × ${i.qty}: ${money(i.qty * i.unit_price)}`), `Total: ${money(j.total)} · Paid: ${money(j.paid)} · *Balance: ${money(j.balance)}*`] : []),
+    j.status === 'ready' && '✅ Ready for pickup.', j.status === 'released' && 'Thank you for choosing DiiL Autos.',
+  ].filter((x) => x !== false && x != null).join('\n');
+  const email = async (what) => { setBusy(true); await act(() => post(`/jobs/${j.id}/email`, { what }), `Emailed to ${j.customer_email}.`); setBusy(false); };
+  return (<div className="card noprint"><h2>📤 Share with the customer</h2>
+    <div className="row">
+      <a className="btn green" href={`https://wa.me/${phone}?text=${encodeURIComponent(lines)}`} target="_blank" rel="noreferrer">WhatsApp {ready ? 'invoice' : 'job card'}</a>
+      <button className="btn" disabled={busy || !j.customer_email_verified} onClick={() => email(ready ? 'invoice' : 'card')}>✉ Email {ready ? 'invoice' : 'job card'}</button>
+      {j.items.length > 0 && !ready && <button className="btn ghost" disabled={busy || !j.customer_email_verified} onClick={() => email('quote')}>✉ Email quote</button>}
+      <Link className="btn ghost" to={`/print/${j.id}/${ready ? 'invoice' : 'slip'}`}>🖨 Print</Link>
+    </div>
+    {!j.customer_email_verified && <p className="small muted">Email works once the customer’s email is confirmed (on the customer’s page).</p>}
+  </div>);
+}
+
+/** Take a part from the store for this job: stock goes down and it is added to the bill. */
+function Parts({ j, act }) {
+  const { data } = useData(() => get('/stock'), []);
+  const [f, setF] = useState({ item: '', qty: 1, price: '' });
+  const item = (data || []).find((i) => i.id === f.item);
+  return (<div className="card"><h2>🔩 Parts from the store</h2>
+    {(j.stock_used || []).map((m) => <div key={m.id} className="small">{when(m.created_at)} · {-m.qty} {m.unit} {m.name}</div>)}
+    <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/stock/${f.item}/issue`, { id: uuid(), job_id: j.id, qty: Number(f.qty), unit_price: f.price }), 'Part taken from stock and added to the bill.').then(() => setF({ item: '', qty: 1, price: '' })); }}>
+      <select value={f.item} onChange={(e) => setF({ ...f, item: e.target.value, price: '' })} required style={{ flex: 2, minWidth: 180 }}>
+        <option value="">Choose a part…</option>{(data || []).filter((i) => i.qty > 0).map((i) => <option key={i.id} value={i.id}>{i.name}{i.part_number ? ` (${i.part_number})` : ''} · {i.qty} {i.unit} · {money(i.price)}</option>)}</select>
+      <input type="number" min="0.01" step="any" max={item?.qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} style={{ width: 80 }} />
+      <input type="number" min="0" step="any" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={item ? `Price ${item.price}` : 'Price'} style={{ width: 120 }} />
+      <button className="btn">Use on this job</button></form>
   </div>);
 }

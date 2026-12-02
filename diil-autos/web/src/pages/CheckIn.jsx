@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { get, write, upload, uuid, vehicleName } from '../api.js';
-import { Err, Field, SignaturePad } from '../components/ui.jsx';
+import { Err, Field, SignaturePad, CameraButton, EmailConfirm } from '../components/ui.jsx';
 
 const TAGS = ['Car key', 'Spare key', 'ECU / brainbox', 'Key fob', 'Other part'];
 
@@ -15,6 +15,7 @@ export default function CheckIn() {
   const [job, setJob] = useState({ complaint: '', mileage: '', fuel_level: '', items_left: '', damage_notes: '', bay: '', promised_at: '' });
   const [tags, setTags] = useState(['Car key']); const [photos, setPhotos] = useState([]); const [sig, setSig] = useState(null);
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false); const [done, setDone] = useState(null);
+  const [opt, setOpt] = useState({ send_to_store: true, send_email: true });
 
   const search = async (e) => {
     e.preventDefault(); setErr(null);
@@ -22,7 +23,7 @@ export default function CheckIn() {
   };
   const pickCustomer = async (c) => {
     setCust({ ...cust, ...c }); setFound(null);
-    try { const full = await get(`/customers/${c.id}`); setExistingVehicles(full.vehicles || []); } catch { setExistingVehicles([]); }
+    try { const full = await get(`/customers/${c.id}`); setCust((x) => ({ ...x, email: full.email || '', email_verified: !!full.email_verified, address: full.address || '' })); setExistingVehicles(full.vehicles || []); } catch { setExistingVehicles([]); }
   };
   const pickVehicle = (v) => setVeh({ ...veh, ...v });
   const sv = (k) => (e) => setVeh({ ...veh, [k]: e.target.value });
@@ -35,7 +36,7 @@ export default function CheckIn() {
     setBusy(true);
     const id = uuid();
     try {
-      const res = await write('POST', '/jobs', { id, customer: cust, vehicle: veh, ...job, promised_at: job.promised_at ? new Date(job.promised_at).toISOString() : null, signature: sig, tags });
+      const res = await write('POST', '/jobs', { id, customer: cust, vehicle: veh, ...job, promised_at: job.promised_at ? new Date(job.promised_at).toISOString() : null, signature: sig, tags, ...opt });
       for (const p of photos) await upload({ id: uuid(), vehicle_id: veh.id, job_id: id, kind: 'photo', label: 'Check-in photo' }, p);
       if (res.queued) setDone({ offline: true });
       else nav(`/jobs/${id}?new=1`);
@@ -63,7 +64,9 @@ export default function CheckIn() {
       <div className="grid">
         <Field label="Name *"><input value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} required /></Field>
         <Field label="Phone / WhatsApp"><input value={cust.phone || ''} onChange={(e) => setCust({ ...cust, phone: e.target.value })} inputMode="tel" /></Field>
-        <Field label="Email"><input value={cust.email || ''} onChange={(e) => setCust({ ...cust, email: e.target.value })} type="email" /></Field>
+        <EmailConfirm label="Email (for the job card, quote and invoice)" email={cust.email} verified={cust.email_verified}
+          onEmail={(v) => setCust({ ...cust, email: v, email_verified: false, email_token: undefined })}
+          onVerified={(t, em) => setCust({ ...cust, email: em, email_verified: true, email_token: t })} />
         <Field label="Address"><input value={cust.address || ''} onChange={(e) => setCust({ ...cust, address: e.target.value })} /></Field>
       </div>
     </div>
@@ -97,8 +100,10 @@ export default function CheckIn() {
       {veh.kind === 'car' && <Field label="Items left in the car"><input value={job.items_left} onChange={sj('items_left')} placeholder="Phone charger, documents…" /></Field>}
       <Field label="Existing scratches / damage"><textarea value={job.damage_notes} onChange={sj('damage_notes')} /></Field>
       <Field label="📷 Photos (condition on arrival)">
-        <input type="file" accept="image/*" capture="environment" multiple onChange={(e) => setPhotos([...photos, ...e.target.files])} />
-        <div className="photos" style={{ marginTop: 6 }}>{photos.map((p, i) => <img key={i} src={URL.createObjectURL(p)} alt="" />)}</div>
+        <div className="row"><CameraButton label="📷 Open camera" onPhoto={(f) => setPhotos((x) => [...x, f])} />
+          <input type="file" accept="image/*" multiple onChange={(e) => { setPhotos([...photos, ...e.target.files]); e.target.value = ''; }} style={{ flex: 1 }} /></div>
+        <div className="photos" style={{ marginTop: 6 }}>{photos.map((p, i) => <img key={i} src={URL.createObjectURL(p)} alt="" title="Tap to remove" onClick={() => setPhotos(photos.filter((_, k) => k !== i))} />)}</div>
+        {photos.length > 0 && <div className="small muted">{photos.length} photo(s) · tap one to remove it</div>}
       </Field>
     </div>
 
@@ -109,6 +114,10 @@ export default function CheckIn() {
       <h2 style={{ marginTop: 16 }}>5. Customer signature</h2>
       <p className="small muted">The customer agrees the details above are correct.</p>
       <SignaturePad onChange={setSig} />
+      <h2 style={{ marginTop: 16 }}>6. After check-in</h2>
+      <label className="row" style={{ fontWeight: 500 }}><input type="checkbox" style={{ width: 'auto' }} checked={opt.send_to_store} onChange={(e) => setOpt({ ...opt, send_to_store: e.target.checked })} /> Hand it to the store manager now (they accept it on their screen)</label>
+      <label className="row" style={{ fontWeight: 500 }}><input type="checkbox" style={{ width: 'auto' }} checked={opt.send_email} disabled={!cust.email_verified} onChange={(e) => setOpt({ ...opt, send_email: e.target.checked })} />
+        Email the job card to the customer {!cust.email_verified && <span className="muted small">(confirm their email above first)</span>}</label>
     </div>
     <button className="btn" disabled={busy} style={{ width: '100%', fontSize: 17, padding: 14 }}>{busy ? 'Saving…' : 'Check in & create job card'}</button>
   </form>);

@@ -1,0 +1,89 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { get, write, me, money, when, vehicleName, PLACE_NAME } from '../api.js';
+import { Chip, Err, useData } from '../components/ui.jsx';
+import { Dashboard } from '../App.jsx';
+
+/** Each role's own start page. */
+export default function Home() {
+  const role = me()?.role;
+  const [k, setK] = useState(0); const bump = () => setK((x) => x + 1); // lists refresh after a hand-over is accepted
+  const body = role === 'technician' ? <JobList title="🔧 My jobs" url="/jobs?mine=1" empty="No jobs with you. Accept a hand-over from the store to start." />
+    : role === 'storekeeper' ? <StoreHome /> : role === 'cashier' ? <TillHome /> : role === 'receptionist' ? <ReceptionHome /> : <Dashboard />;
+  return <>{role !== 'cashier' && <Handovers onChange={bump} />}<div key={k}>{body}</div></>;
+}
+
+const what = (j) => `${vehicleName(j)}${j.plate ? ` · ${j.plate}` : ''}`;
+
+/** Cars / devices being handed to me (accept = I have it now) and the ones I sent. */
+export function Handovers({ jobId, onChange }) {
+  const { data, error, reload } = useData(() => get('/handovers'), []);
+  const [err, setErr] = useState(null);
+  const act = async (url) => { setErr(null); try { await write('POST', url); reload(); onChange?.(); } catch (x) { setErr(x); } };
+  if (error) return <Err e={error} />;
+  const inc = (data?.incoming || []).filter((h) => !jobId || h.job_id === jobId);
+  const out = (data?.outgoing || []).filter((h) => !jobId || h.job_id === jobId);
+  if (!inc.length && !out.length) return null;
+  return (<div className="card handover"><h2>🤝 Hand-overs</h2><Err e={err} />
+    {inc.map((h) => <div key={h.id} className="row between" style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
+      <span><Link to={`/jobs/${h.job_id}`}><b>{h.number}</b></Link> · {what(h)}<br />
+        <span className="small">From {PLACE_NAME[h.from_place] || h.from_place} ({h.from_name}) → <b>{PLACE_NAME[h.to_place]}</b>{h.to_name ? ` (${h.to_name})` : ''}{h.note ? ` · “${h.note}”` : ''} · {when(h.created_at)}</span></span>
+      <button className="btn green" onClick={() => act(`/handovers/${h.id}/accept`)}>✔ I have it: accept</button></div>)}
+    {out.map((h) => <div key={h.id} className="row between" style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
+      <span><Link to={`/jobs/${h.job_id}`}><b>{h.number}</b></Link> · {what(h)}<br /><span className="small muted">Sent to {PLACE_NAME[h.to_place]}{h.to_name ? ` (${h.to_name})` : ''}, waiting for them to accept · {when(h.created_at)}</span></span>
+      <button className="btn sm ghost" onClick={() => act(`/handovers/${h.id}/cancel`)}>Cancel</button></div>)}
+  </div>);
+}
+
+function JobList({ title, url, empty, extra, action }) {
+  const { data, error, reload } = useData(() => get(url), [url]);
+  return (<div className="card list"><h2>{title}</h2><Err e={error} />
+    {(data || []).length ? data.map((j) => <div key={j.id} className="row between item">
+      <Link to={`/jobs/${j.id}`} style={{ flex: 1 }}><b>{j.number}</b> · {what(j)} <Chip status={j.status} />
+        <div className="small muted">{j.customer_name}{j.complaint ? ` · ${j.complaint.slice(0, 80)}` : ''}{extra ? ` · ${extra(j)}` : ''}</div></Link>
+      {action?.(j, reload)}</div>) : <p className="muted">{empty}</p>}
+  </div>);
+}
+
+function ReceptionHome() {
+  const [err, setErr] = useState(null);
+  const toCashier = async (j, reload) => {
+    setErr(null);
+    const who = prompt(`Who is collecting ${j.number}? Check their release code / ID first.`, j.customer_name);
+    if (who == null) return;
+    try { await write('POST', `/jobs/${j.id}/to-cashier`, { collected_by: who }); alert('Sent to the cashier. The store manager has been told to bring it out.'); reload(); } catch (x) { setErr(x); }
+  };
+  return (<>
+    <Err e={err} />
+    <div className="row" style={{ marginBottom: 12 }}><Link className="btn" to="/check-in" style={{ fontSize: 17, padding: '12px 18px' }}>➕ Check in a customer</Link></div>
+    <JobList title="✅ Ready: customer can collect" url="/jobs?status=ready" empty="Nothing ready yet." extra={(j) => j.customer_phone || ''}
+      action={(j, reload) => (j.at_cashier_at ? <span className="pill ok-pill">at the cashier</span> : <button className="btn sm green" onClick={() => toCashier(j, reload)}>Customer is here → cashier</button>)} />
+    <JobList title="🛎️ Still at reception" url="/jobs?custody=reception" empty="Nothing waiting at reception." extra={(j) => `checked in ${when(j.created_at)}`} />
+    <JobList title="⏳ Quotes to approve" url="/jobs?status=awaiting_approval" empty="No quotes waiting." extra={(j) => j.customer_phone || ''} />
+  </>);
+}
+
+function StoreHome() {
+  const low = useData(() => get('/stock'), []);
+  const lows = (low.data || []).filter((i) => i.low);
+  return (<>
+    <JobList title="🚗 Bring out: customer is paying to collect" url="/jobs?at_cashier=1" empty="Nobody waiting to collect." extra={(j) => PLACE_NAME[j.custody]} />
+    <JobList title="📦 In the store" url="/jobs?custody=store" empty="Nothing in the store." extra={(j) => (j.technician_name ? `tech: ${j.technician_name}` : 'no technician yet')} />
+    <JobList title="🔧 In the workshop" url="/jobs?custody=workshop" empty="Nothing in the workshop." extra={(j) => j.custody_user_name || ''} />
+    <div className="card list"><div className="row between"><h2>⚠️ Low stock</h2><Link className="btn sm" to="/stock?tab=receive">Receive stock</Link></div>
+      {lows.length ? lows.map((i) => <div key={i.id} className="item"><span>{i.name} <span className="muted small">{i.part_number}</span></span><b style={{ color: 'var(--red)' }}>{i.qty} {i.unit}</b></div>) : <p className="muted">Nothing low.</p>}</div>
+  </>);
+}
+
+function TillHome() {
+  const d = useData(() => get('/dashboard'), []);
+  return (<>
+    <div className="grid" style={{ marginBottom: 14 }}>
+      {d.data?.today?.takings !== undefined && <div className="stat"><b>{money(d.data.today.takings)}</b>Taken today</div>}
+      {d.data?.unpaid !== undefined && <div className="stat"><b>{money(d.data.unpaid)}</b>Owed by customers</div>}
+    </div>
+    <JobList title="💳 Customers at the till" url="/jobs?at_cashier=1" empty="Nobody sent to you yet. Reception sends customers here when they come to collect."
+      extra={(j) => `balance ${money(j.balance)} · sent ${when(j.at_cashier_at)}`} action={(j) => <Link className="btn sm" to={`/jobs/${j.id}#pay`}>Take payment</Link>} />
+    <JobList title="✅ Ready for pickup" url="/jobs?status=ready" empty="Nothing ready." extra={(j) => `balance ${money(j.balance)}`} />
+  </>);
+}

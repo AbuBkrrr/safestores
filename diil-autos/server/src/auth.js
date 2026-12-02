@@ -5,7 +5,7 @@ function requireAuth(req, res, next) {
   const h = req.headers.authorization || '';
   try {
     const p = verify(h.startsWith('Bearer ') ? h.slice(7) : '');
-    const u = db.prepare('SELECT id, name, role, active FROM users WHERE id = ?').get(p.sub);
+    const u = db.prepare('SELECT id, name, role, active, email, email_verified FROM users WHERE id = ?').get(p.sub);
     if (!u || !u.active) return res.status(401).json({ error: 'Please sign in again' });
     req.user = u;
     next();
