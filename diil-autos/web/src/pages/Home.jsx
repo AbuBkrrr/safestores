@@ -10,7 +10,25 @@ export default function Home() {
   const [k, setK] = useState(0); const bump = () => setK((x) => x + 1); // lists refresh after a hand-over is accepted
   const body = role === 'technician' ? <JobList title="🔧 My jobs" url="/jobs?mine=1" empty="No jobs with you. Accept a hand-over from the store to start." />
     : role === 'storekeeper' ? <StoreHome /> : role === 'cashier' ? <TillHome /> : role === 'receptionist' ? <ReceptionHome /> : <Dashboard />;
-  return <>{role !== 'cashier' && <Handovers onChange={bump} />}<div key={k}>{body}</div></>;
+  return <>{role !== 'cashier' && <Handovers onChange={bump} />}{['owner', 'receptionist'].includes(role) && <Enquiries />}<div key={k}>{body}</div></>;
+}
+
+/** Messages from the public page; shown until marked as handled. */
+function Enquiries() {
+  const { data, reload } = useData(() => get('/enquiries'), []);
+  const open = (data || []).filter((e) => e.status === 'new');
+  if (!open.length) return null;
+  const wa = (p) => String(p || '').replace(/\D/g, '').replace(/^0/, '234');
+  return (<div className="card handover"><h2>📩 Website enquiries ({open.length})</h2>
+    {open.map((e) => <div key={e.id} className="row between" style={{ borderTop: '1px solid var(--line)', padding: '8px 0', alignItems: 'flex-start' }}>
+      <span style={{ flex: 1 }}><b>{e.name}</b> <span className="pill">{e.kind === 'auction' ? 'Car auction bidding' : e.kind === 'repair' ? 'Repair / installation' : 'Other'}</span>
+        <div className="small">{[e.phone, e.email].filter(Boolean).join(' · ')} · {when(e.created_at)}</div>
+        {(e.car || e.budget) && <div className="small"><b>{e.car}</b>{e.budget ? ` · budget ${e.budget}` : ''}</div>}
+        {e.message && <div className="small muted">{e.message}</div>}</span>
+      <span className="row">{e.phone && <a className="btn sm green" href={`https://wa.me/${wa(e.phone)}`} target="_blank" rel="noreferrer">WhatsApp</a>}
+        {e.phone && <a className="btn sm ghost" href={`tel:${e.phone}`}>Call</a>}
+        <button className="btn sm ghost" onClick={() => write('POST', `/enquiries/${e.id}/done`).then(reload)}>✔ Handled</button></span></div>)}
+  </div>);
 }
 
 const what = (j) => `${vehicleName(j)}${j.plate ? ` · ${j.plate}` : ''}`;

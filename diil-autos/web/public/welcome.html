@@ -144,6 +144,15 @@ form.tk .btn { width: 100%; justify-content: center; }
 .cta .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
 .cta .btn.white { background: #fff; color: var(--blue2); }
 .info { display: grid; gap: 14px; }
+.enq { margin-top: 26px; background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 34px; box-shadow: 0 20px 50px rgba(15,35,90,.08); scroll-margin-top: 90px; }
+.enq h2 { font-size: 28px; letter-spacing: -.6px; } .enq > p { color: var(--muted); margin: 4px 0 18px; }
+.enq-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-bottom: 18px; position: relative; }
+.enq label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #334155; }
+.enq label.full { grid-column: 1 / -1; }
+.enq input, .enq select, .enq textarea { font: inherit; font-size: 15px; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; outline: none; }
+.enq input:focus, .enq select:focus, .enq textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(29,99,255,.15); background: #fff; }
+.enq-out { margin-top: 12px; font-weight: 600; }
+@media (max-width: 600px) { .enq { padding: 22px 16px; } .enq-grid { grid-template-columns: 1fr; } }
 .info div { display: flex; gap: 12px; align-items: flex-start; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); border-radius: 14px; padding: 14px 16px; font-weight: 500; }
 .info svg { width: 20px; height: 20px; flex: none; margin-top: 2px; }
 .info small { display: block; opacity: .75; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
@@ -263,7 +272,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     <div class="svc reveal"><div class="ic"><svg><use href="#i-lock"/></svg></div><h3>Alarms &amp; trackers</h3><p>Car alarms, immobilizers, GPS trackers and remote start, installed and set up.</p></div>
     <div class="svc reveal"><div class="ic"><svg><use href="#i-cam"/></svg></div><h3>Cameras, sensors &amp; audio</h3><p>Reverse cameras, dashcams, parking sensors, head units, speakers and amplifiers fitted cleanly.</p></div>
     <div class="svc wide reveal"><div class="ic"><svg><use href="#i-gavel"/></svg></div><div><h3>Online car auction bidding</h3><p>Want a car from the big international online car auctions? We help you choose the right car, check its history and photos, bid for you up to your limit, and guide you through payment and shipping. Tell us your budget and the car you want.</p>
-      <a class="btn primary js-wa-bid" href="#contact" style="margin-top:14px"><svg><use href="#i-wa"/></svg>Ask about a car</a></div></div>
+      <a class="btn primary" href="#enquire" data-kind="auction" style="margin-top:14px">Ask about a car</a></div></div>
   </div>
 </div></section>
 
@@ -308,6 +317,20 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
       <div class="ctas"><a class="btn white js-wa" href="#contact"><svg><use href="#i-wa"/></svg>Chat on WhatsApp</a><a class="btn ghost js-call" href="#contact"><svg><use href="#i-phone"/></svg>Call us</a></div></div>
     <div class="info" id="info"></div>
   </div>
+  <form class="enq reveal" id="enquire" autocomplete="on">
+    <h2>Send us a message</h2><p>We reply by phone, WhatsApp or email.</p>
+    <div class="enq-grid">
+      <label>What is it about?<select name="kind"><option value="repair">Repair or installation</option><option value="auction">Car auction bidding</option><option value="other">Something else</option></select></label>
+      <label>Your name *<input name="name" required maxlength="120"></label>
+      <label>Phone / WhatsApp<input name="phone" inputmode="tel" maxlength="40"></label>
+      <label>Email<input name="email" type="email" maxlength="160"></label>
+      <label class="auc">Car you want (make, model, year)<input name="car" maxlength="200" placeholder="e.g. Toyota Camry 2016–2018"></label>
+      <label class="auc">Budget<input name="budget" maxlength="80" placeholder="e.g. ₦12,000,000"></label>
+      <label class="full">Message<textarea name="message" rows="4" maxlength="3000" placeholder="Tell us about the car or the fault"></textarea></label>
+      <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+    </div>
+    <button class="btn primary">Send message</button><div class="enq-out" id="enq-out" aria-live="polite"></div>
+  </form>
 </div></section>
 
 <footer><div class="wrap"><span>© <span id="yr"></span> DiiL Autos · Auto electrical repairs &amp; installations</span><span><a href="#track">Track my car</a> · <a href="/login">Staff sign in</a></span></div></footer>
@@ -375,9 +398,25 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
     if (html) info.innerHTML = html; else info.style.display = 'none';
     var msg = encodeURIComponent('Hello DiiL Autos, I would like to book my car in.');
     document.querySelectorAll('.js-wa').forEach(function (a) { if (wa) { a.href = 'https://wa.me/' + wa + '?text=' + msg; a.target = '_blank'; a.rel = 'noopener'; } else a.style.display = 'none'; });
-    document.querySelectorAll('.js-wa-bid').forEach(function (a) { if (wa) { a.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hello DiiL Autos, I want to buy a car from an online auction. My budget is: '); a.target = '_blank'; a.rel = 'noopener'; } else a.href = '#contact'; });
     document.querySelectorAll('.js-call').forEach(function (a) { if (d.phone) a.href = 'tel:' + d.phone.replace(/\s/g, ''); else a.style.display = 'none'; });
   }).catch(function () {});
+
+  // Enquiry form (car auction bidding fields show only for that choice)
+  var eq = document.getElementById('enquire'), kind = eq.elements.kind;
+  var showAuc = function () { eq.querySelectorAll('.auc').forEach(function (l) { l.style.display = kind.value === 'auction' ? '' : 'none'; }); };
+  kind.addEventListener('change', showAuc); showAuc();
+  document.querySelectorAll('a[href="#enquire"][data-kind]').forEach(function (a) { a.addEventListener('click', function () { kind.value = a.dataset.kind; showAuc(); setTimeout(function () { eq.elements.name.focus({ preventScroll: true }); }, 500); }); });
+  eq.addEventListener('submit', function (e) {
+    e.preventDefault(); var o = document.getElementById('enq-out'), btn = eq.querySelector('button');
+    var body = {}; Array.prototype.forEach.call(eq.elements, function (el) { if (el.name) body[el.name] = el.value; });
+    if (!body.phone && !body.email) { o.style.color = '#b91c1c'; o.textContent = 'Please add a phone number or email so we can reply.'; return; }
+    btn.disabled = true; o.style.color = ''; o.textContent = 'Sending…';
+    fetch('/api/public/enquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) { if (!x.ok) throw new Error(x.d.error || 'Could not send'); eq.reset(); showAuc(); o.style.color = '#16a34a'; o.textContent = '✅ Thank you! We have your message and will get back to you shortly.'; })
+      .catch(function (err) { o.style.color = '#b91c1c'; o.textContent = err.message || 'No connection. Try again.'; })
+      .then(function () { btn.disabled = false; });
+  });
 
   // Track my car
   var f = document.getElementById('tk'), out = document.getElementById('tk-r');

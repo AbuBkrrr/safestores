@@ -1,7 +1,8 @@
 // Public (no sign-in): the workshop's contact details for the landing page, and
 // "track my car" with the job number + the release code from the customer's slip.
 const express = require('express');
-const { db } = require('./db');
+const { db, uuid } = require('./db');
+const mail = require('./mail');
 
 const r = express.Router();
 const env = (k) => (process.env[k] || '').trim() || null;
@@ -28,6 +29,26 @@ r.post('/track', (req, res) => {
     checked_in: j.created_at, promised_at: j.promised_at, ready_at: j.ready_at, released_at: j.released_at, updated_at: j.updated_at,
     total: Math.round(t * 100) / 100, balance: Math.round((t - p) * 100) / 100,
   });
+});
+
+// Enquiry form: saved, the owner and reception are alerted, and a copy goes to WORKSHOP_EMAIL.
+const KINDS = { auction: 'Car auction bidding', repair: 'Repair / installation', other: 'Other' };
+r.post('/enquiry', async (req, res) => {
+  const b = req.body || {};
+  const S = (v, n) => (v == null ? '' : String(v).trim().slice(0, n));
+  if (S(b.website, 100)) return res.json({ ok: true }); // a hidden field only robots fill in
+  const e = { id: uuid(), kind: KINDS[b.kind] ? b.kind : 'other', name: S(b.name, 120), phone: S(b.phone, 40), email: S(b.email, 160).toLowerCase(), car: S(b.car, 200), budget: S(b.budget, 80), message: S(b.message, 3000) };
+  if (!e.name || (!e.phone && !e.email)) return res.status(400).json({ error: 'Please give your name and a phone number or email so we can reply.' });
+  db.prepare('INSERT INTO enquiries (id, kind, name, phone, email, car, budget, message) VALUES (?,?,?,?,?,?,?,?)').run(e.id, e.kind, e.name, e.phone, e.email, e.car, e.budget, e.message);
+  const { notify } = require('./lib');
+  notify({ roles: ['owner', 'receptionist'] }, null, `New enquiry (${KINDS[e.kind]}) from ${e.name} ${e.phone}${e.car ? `: ${e.car}` : ''}${e.budget ? `, budget ${e.budget}` : ''}`);
+  const to = env('WORKSHOP_EMAIL');
+  if (to && mail.enabled()) {
+    const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const rows = [['Type', KINDS[e.kind]], ['Name', e.name], ['Phone', e.phone], ['Email', e.email], ['Car', e.car], ['Budget', e.budget], ['Message', e.message]].filter(([, v]) => v);
+    mail.send(to, `New enquiry: ${KINDS[e.kind]} from ${e.name}`, `<table cellpadding="6">${rows.map(([k, v]) => `<tr><td><b>${k}</b></td><td>${esc(v).replace(/\n/g, '<br>')}</td></tr>`).join('')}</table>`).catch(() => {});
+  }
+  res.status(201).json({ ok: true });
 });
 
 module.exports = r;
