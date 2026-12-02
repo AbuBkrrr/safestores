@@ -13,12 +13,15 @@ app.use(express.json({ limit: '2mb' }));
 app.use('/api/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/setup', rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false }));
 app.get('/health', (req, res) => res.json({ ok: true }));
+app.use('/api/public', rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false }), require('./public'));
 app.use('/api', require('./api'));
 
 // The web app (built into ../public); every other path loads it.
 const web = process.env.WEB_DIR || path.join(__dirname, '..', 'public');
 if (fs.existsSync(web)) {
-  app.use(express.static(web, { index: false, maxAge: '1h', setHeaders: (res, p) => { if (/sw\.js$|index\.html$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); } }));
+  // The public landing page; signed-in staff are sent on to the app by the page itself.
+  app.get('/', (req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(web, 'welcome.html')));
+  app.use(express.static(web, { index: false, maxAge: '1h', setHeaders: (res, p) => { if (/sw\.js$|index\.html$|welcome\.html$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); } }));
   app.get(/^(?!\/api\/).*/, (req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(web, 'index.html')));
 }
 

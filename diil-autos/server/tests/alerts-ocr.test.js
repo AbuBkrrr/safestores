@@ -49,3 +49,18 @@ test('notifications also go to subscribed phones; a supplier invoice photo is re
   assert.equal(r.body.lines.length, 5);
   assert.deepEqual(r.body.lines.map((l) => l.qty), [8, 2, 6, 10, 12]);
 });
+
+test('public page: contact details and track my car', async () => {
+  const api = request(app);
+  process.env.WORKSHOP_PHONE = '0803 000 0000';
+  assert.equal((await api.get('/api/public/info')).body.whatsapp, '0803 000 0000');
+  const { db } = require('../src/db');
+  const job = db.prepare('SELECT number, release_code FROM jobs LIMIT 1').get();
+  const ok = await api.post('/api/public/track').send({ number: job.number.toLowerCase(), code: job.release_code });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.step, 1);
+  assert.equal(ok.body.release_code, undefined);
+  assert.equal(ok.body.customer_name, undefined);
+  assert.equal((await api.post('/api/public/track').send({ number: job.number, code: '123' })).status, 404);
+  assert.equal((await api.post('/api/public/track').send({ number: job.number, code: job.release_code === '111111' ? '222222' : '111111' })).status, 404);
+});
