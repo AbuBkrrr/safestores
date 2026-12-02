@@ -45,7 +45,8 @@ async function send(method, url, body, isForm) {
   const res = await fetch(`/api${url}`, { method, headers, body: body === undefined ? undefined : isForm ? body : JSON.stringify(body) });
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
   if (res.status === 401 && !url.startsWith('/auth') && !url.startsWith('/setup')) { setSession(null); window.location.href = '/login'; }
-  if (res.status === 403 && data?.code === 'EMAIL_UNVERIFIED' && me()?.email_verified !== false) { setSession(token(), { ...me(), email_required: true, email_verified: false }); window.location.href = '/home'; }
+  // Email was switched on after this person signed in: take them to the "confirm your email" screen.
+  if (res.status === 403 && data?.code === 'EMAIL_UNVERIFIED' && !(me()?.email_required && me()?.email_verified === false)) { setSession(token(), { ...me(), email_required: true, email_verified: false }); window.location.href = '/home'; }
   if (!res.ok) throw new ApiError(data?.error || `Error ${res.status}`, res.status, data);
   return data;
 }
