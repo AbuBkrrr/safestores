@@ -148,3 +148,14 @@ export function EmailConfirm({ email, onEmail, verified, onVerified, label = 'Em
     <Err e={err} />
   </div>);
 }
+
+/** Password box with a show / hide button, to check it was typed right. */
+export function PasswordInput(props) {
+  const [show, setShow] = useState(false);
+  return (<div style={{ position: 'relative' }}>
+    <input {...props} type={show ? 'text' : 'password'} style={{ ...(props.style || {}), paddingRight: 64 }} />
+    <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}
+      style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', border: 0, background: 'none', color: 'var(--blue)', fontWeight: 600, cursor: 'pointer', padding: '6px 8px' }}>
+      {show ? '🙈 Hide' : '👁 Show'}</button>
+  </div>);
+}

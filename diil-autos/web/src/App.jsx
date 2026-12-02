@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate, Link } from 'react-router-dom';
 import { get, write, post, me, token, setSession, onSync, queueCount, flush, money, when, vehicleName, download, ROLE_NAME } from './api.js';
-import { Chip, Err, Field, useData, QrScanner, EmailConfirm } from './components/ui.jsx';
+import { Chip, Err, Field, useData, QrScanner, EmailConfirm, PasswordInput } from './components/ui.jsx';
 import Home from './pages/Home.jsx';
 import Stock from './pages/Stock.jsx';
 import Security from './pages/Security.jsx';
@@ -137,7 +137,7 @@ function Login() {
     <Err e={err} />
     {setup && <Field label="Your name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>}
     <Field label="Phone number"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" required /></Field>
-    <Field label="Password"><input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} minLength={setup ? 8 : 1} required /></Field>
+    <Field label="Password"><PasswordInput value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} minLength={setup ? 8 : 1} autoComplete={setup ? 'new-password' : 'current-password'} required /></Field>
     <button className="btn" style={{ width: '100%' }}>{setup ? 'Create owner account' : 'Sign in'}</button>
   </form></div>);
 }
