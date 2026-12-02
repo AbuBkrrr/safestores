@@ -175,7 +175,9 @@ function Staff() {
   const { data, error, reload } = useData(() => get('/users'), []);
   const [f, setF] = useState({ name: '', phone: '', role: 'receptionist', password: '' }); const [err, setErr] = useState(null);
   const add = async (e) => { e.preventDefault(); setErr(null); try { await write('POST', '/users', f); setF({ name: '', phone: '', role: 'receptionist', password: '' }); reload(); } catch (x) { setErr(x); } };
-  const change = async (u, body) => { try { await write('PATCH', `/users/${u.id}`, body); reload(); } catch (x) { alert(x.message); } };
+  const change = async (u, body) => { try { await write('PATCH', `/users/${u.id}`, body); reload(); return true; } catch (x) { alert(x.message); return false; } };
+  const [ed, setEd] = useState(null);
+  const remove = async (u) => { if (!confirm(`Delete ${u.name}? They will no longer be able to sign in. Their past work stays in the history.`)) return; try { await write('DELETE', `/users/${u.id}`); reload(); } catch (x) { alert(x.message); } };
   return (<>
     <form className="card" onSubmit={add}><h1>Staff</h1><Err e={err || error} />
       <div className="grid">
@@ -186,10 +188,18 @@ function Staff() {
       </div><button className="btn">Add staff</button>
     </form>
     <div className="card scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead><tbody>
-      {(data || []).map((u) => <tr key={u.id}><td>{u.name}</td><td>{u.phone}</td><td className="small">{u.email ? <>{u.email} {u.email_verified ? '✔' : ''}</> : <span className="muted">not confirmed yet</span>}</td>
+      {(data || []).map((u) => (ed?.id === u.id ? <tr key={u.id}>
+        <td><input value={ed.name} onChange={(e) => setEd({ ...ed, name: e.target.value })} /></td>
+        <td><input value={ed.phone} onChange={(e) => setEd({ ...ed, phone: e.target.value })} inputMode="tel" /></td>
+        <td><input type="email" value={ed.email || ''} onChange={(e) => setEd({ ...ed, email: e.target.value })} placeholder="they confirm it at next sign-in" /></td>
+        <td colSpan={2} className="row"><button className="btn sm" onClick={async () => { if (await change(u, { name: ed.name, phone: ed.phone, email: ed.email })) setEd(null); }}>Save</button>
+          <button className="btn sm ghost" onClick={() => setEd(null)}>Cancel</button></td></tr>
+        : <tr key={u.id}><td>{u.name}</td><td>{u.phone}</td><td className="small">{u.email ? <>{u.email} {u.email_verified ? '✔' : ''}</> : <span className="muted">not confirmed yet</span>}</td>
         <td><select value={u.role} onChange={(e) => change(u, { role: e.target.value })} style={{ width: 'auto' }}>{Object.entries(ROLE_NAME).map(([r, t]) => <option key={r} value={r}>{t}</option>)}</select></td><td>{u.active ? 'Active' : 'Disabled'}</td>
         <td className="row"><button className="btn sm ghost" onClick={() => change(u, { active: !u.active })}>{u.active ? 'Disable' : 'Enable'}</button>
-          <button className="btn sm ghost" onClick={() => { const p = prompt(`New password for ${u.name} (8+ characters)`); if (p) change(u, { password: p }); }}>Reset password</button></td></tr>)}
+          <button className="btn sm ghost" onClick={() => { const p = prompt(`New password for ${u.name} (8+ characters)`); if (p) change(u, { password: p }); }}>Reset password</button>
+          <button className="btn sm ghost" onClick={() => setEd({ id: u.id, name: u.name, phone: u.phone, email: u.email })}>✏️ Edit</button>
+          {u.id !== me()?.id && <button className="btn sm ghost" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={() => remove(u)}>🗑 Delete</button>}</td></tr>))}
     </tbody></table></div>
     <p className="small muted">Roles: <b>Receptionist</b> checks cars in, confirms customer emails, shares job cards, sends customers to the cashier · <b>Store manager</b> signs for cars / devices and parts, receives stock with the supplier invoice · <b>Technician</b> diagnoses, repairs, programs brainboxes and keys, saves device data (only they and the owner open ECU files and key PINs) · <b>Cashier</b> takes payment and hands over · <b>Owner</b> everything. Each person confirms their own email the first time they sign in.</p>
   </>);

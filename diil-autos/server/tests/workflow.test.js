@@ -153,3 +153,21 @@ test('technicians see the car, not the customer or the money', async () => {
   assert.equal((await api.get('/api/stock').set(T)).body[0].price, undefined);
   assert.equal((await api.get('/api/stock/receipts').set(T)).status, 403);
 });
+
+test('owner edits and deletes staff', async () => {
+  const api = request(app);
+  const { db } = require('../src/db');
+  const { sign } = require('../src/secure');
+  const owner = db.prepare("SELECT id FROM users WHERE role = 'owner'").get();
+  const O = { Authorization: `Bearer ${sign({ id: owner.id, role: 'owner', name: 'o' })}` };
+  const c = db.prepare("SELECT * FROM users WHERE role = 'cashier'").get();
+  assert.equal((await api.patch(`/api/users/${c.id}`).set(O).send({ phone: '0801' })).status, 409); // reception's number
+  assert.equal((await api.patch(`/api/users/${c.id}`).set(O).send({ name: 'Musa', phone: '0899', email: 'new@diil.test' })).status, 200);
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(c.id);
+  assert.deepEqual([u.name, u.phone, u.email, u.email_verified], ['Musa', '0899', 'new@diil.test', 0]);
+  assert.equal((await api.delete(`/api/users/${owner.id}`).set(O)).status, 400);
+  assert.equal((await api.delete(`/api/users/${c.id}`).set(O)).status, 200);
+  assert.ok(!(await api.get('/api/users').set(O)).body.some((x) => x.id === c.id));
+  assert.equal((await api.post('/api/auth/login').send({ phone: '0899', password: 'pass-1234' })).status, 401);
+  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM payments WHERE user_id = ?').get(c.id).n >= 1); // their payments keep their name
+});
