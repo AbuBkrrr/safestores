@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { get, write, post, upload, uuid, me, money, when, vehicleName, openFile, PLACE_NAME } from '../api.js';
-import { Chip, Err, Field, Photo, useData, CameraButton } from '../components/ui.jsx';
+import { Chip, Err, Field, Photo, useData, CameraButton, QrScanner } from '../components/ui.jsx';
 import { Handovers } from './Home.jsx';
 
 // Next steps, and who takes them: technicians move the work, reception records the customer's answer.
@@ -39,8 +39,9 @@ export default function Job() {
       <div className="row between"><h1 style={{ margin: 0 }}>{j.number} <Chip status={j.status} /></h1>
         <div className="row noprint">
           {(front || store) && <Link className="btn sm ghost" to={`/print/${j.id}/labels`}>🏷️ Print tags</Link>}
-          {(front || cash) && <Link className="btn sm ghost" to={`/print/${j.id}/slip`}>🧾 Job card / slip</Link>}
-          {(front || cash) && <Link className="btn sm ghost" to={`/print/${j.id}/invoice`}>Invoice</Link>}
+          {front && <Link className="btn sm ghost" to={`/print/${j.id}/slip`}>🧾 Job card / slip</Link>}
+          {front && <Link className="btn sm ghost" to={`/print/${j.id}/invoice`}>Invoice</Link>}
+          {cash && j.paid > 0 && <Link className="btn sm" to={`/print/${j.id}/receipt`}>🧾 Print receipt</Link>}
         </div></div>
       <div className="grid" style={{ marginTop: 10 }}>
         <div><b><Link to={`/vehicles/${j.vehicle_id}`}>{vehicleName(j)}</Link></b><div className="muted small">{[j.plate, j.vin && `VIN ${j.vin}`, j.color].filter(Boolean).join(' · ')}</div></div>
@@ -60,7 +61,8 @@ export default function Job() {
 
     <Handovers jobId={j.id} onChange={reload} />
     <Custody j={j} staff={staff.data || []} act={act} u={u} />
-    {(front || cash) && <Share j={j} act={act} />}
+    {front && <Share j={j} act={act} />}
+    {u.role === 'cashier' && <VerifyCard j={j} />}
     <div className="grid">
       {(front || store) && <Assign j={j} staff={staff.data || []} act={act} />}
       {u.role !== 'cashier' && <div className="card"><h2>Diagnosis / faults confirmed</h2><Diagnosis j={j} act={act} disabled={!tech} /></div>}
@@ -247,6 +249,7 @@ function Pay({ j, act, owner, canPay }) {
         <select value={p.method} onChange={(e) => setP({ ...p, method: e.target.value })} style={{ width: 120 }}><option value="cash">Cash</option><option value="transfer">Transfer</option><option value="pos">POS</option><option value="other">Other</option></select>
         <input value={p.reference} onChange={(e) => setP({ ...p, reference: e.target.value })} placeholder="Reference" style={{ width: 140 }} />
         <button className="btn">Record payment</button></form>}
+      {canPay && j.paid > 0 && <Link className="btn sm green" style={{ marginTop: 8 }} to={`/print/${j.id}/receipt`}>🧾 Print receipt</Link>}
       {j.status === 'ready' && <form style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 12 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/release`, rel), 'Released. Tags marked as with the customer.'); }}>
         <h3>Hand {j.kind === 'device' ? 'the device' : 'the car'} to the customer</h3>
         <p className="small muted">Ask for the 6-digit code on the customer's slip{j.release_code ? '' : ''}.</p>
@@ -331,5 +334,23 @@ function Parts({ j, act }) {
       <input type="number" min="0.01" step="any" max={item?.qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} style={{ width: 80 }} />
       <input type="number" min="0" step="any" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={item ? `Price ${item.price}` : 'Price'} style={{ width: 120 }} />
       <button className="btn">Use on this job</button></form>
+  </div>);
+}
+
+/** Cashier: check the customer's printed job card against the system: scan its QR, compare the details. */
+function VerifyCard({ j }) {
+  const [scan, setScan] = useState(false); const [res, setRes] = useState(null);
+  const check = (code) => { setScan(false); const m = String(code).toUpperCase().match(/DA-\d{6}/); setRes(m && m[0] === j.number ? 'ok' : `bad:${m ? m[0] : code}`); };
+  return (<div className="card noprint"><h2>🔍 Check the customer’s job card</h2>
+    <p className="small muted">Scan the QR on the printed job card, then compare it with these details and the bill below.</p>
+    <div className="grid small" style={{ marginBottom: 8 }}>
+      <div><b>Job</b><br />{j.number}</div><div><b>Customer</b><br />{j.customer_name} · {j.customer_phone}</div>
+      <div><b>{j.kind === 'device' ? 'Device' : 'Vehicle'}</b><br />{vehicleName(j)} {j.plate}</div><div><b>Checked in</b><br />{when(j.created_at)}</div>
+      <div><b>Bill</b><br />Total {money(j.total)} · Paid {money(j.paid)} · <b>Balance {money(j.balance)}</b></div>
+    </div>
+    {res === 'ok' && <div className="ok">✅ The job card matches {j.number}.</div>}
+    {res?.startsWith('bad:') && <div className="err">❌ This job card is for {res.slice(4)}, not {j.number}. Do not take payment or release.</div>}
+    {scan ? <><QrScanner onCode={check} /><button className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setScan(false)}>Stop camera</button></>
+      : <button className="btn" onClick={() => { setRes(null); setScan(true); }}>📷 Scan job card QR</button>}
   </div>);
 }

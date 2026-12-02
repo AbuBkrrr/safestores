@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { get, money, when, vehicleName } from '../api.js';
+import { get, me, money, when, vehicleName } from '../api.js';
 import { QR, Err, useData } from '../components/ui.jsx';
 
 /** Printable: QR tags, the customer's check-in slip (with release code), the invoice. */
 export default function Print() {
   const { id, what } = useParams();
   const { data: j, error } = useData(() => get(`/jobs/${id}`), [id]);
-  useEffect(() => { if (j) setTimeout(() => window.print(), 600); }, [j]);
+  useEffect(() => { if (j && !(me()?.role === 'cashier' && what !== 'receipt')) setTimeout(() => window.print(), 600); }, [j]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (me()?.role === 'cashier' && what !== 'receipt') return <p style={{ padding: 20 }}>The cashier prints receipts only. <Link to={`/jobs/${id}`}>Back to job</Link></p>;
   if (error) return <Err e={error} />;
   if (!j) return <p>Loading…</p>;
   const head = <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '3px solid #0b4fd6', paddingBottom: 8, marginBottom: 12 }}>
@@ -25,6 +26,17 @@ export default function Print() {
       <div style={{ display: 'flex', gap: 16, alignItems: 'center', border: '2px dashed #0b4fd6', padding: 12, borderRadius: 8 }}><QR text={j.number} size={100} />
         <div><div>Release code</div><div style={{ fontSize: 34, fontWeight: 900, letterSpacing: 6 }}>{j.release_code || '••••••'}</div><div style={{ fontSize: 12 }}>Bring this slip to collect your {j.kind === 'device' ? 'device' : 'car'}. Keep the code private.</div></div></div>
       {j.signature && <p>Customer signature:<br /><img src={j.signature} alt="signature" style={{ height: 70 }} /></p>}</div>}
+    {what === 'receipt' && <div style={{ maxWidth: 380, margin: '0 auto' }}>{head}
+      <h2 style={{ textAlign: 'center' }}>Payment receipt</h2>
+      <p>{j.customer_name} · {j.customer_phone}<br />{vehicleName(j)} {j.plate}</p>
+      <table><tbody>
+        {j.payments.map((p) => <tr key={p.id}><td>{when(p.created_at)}<br /><span style={{ fontSize: 12 }}>{p.method}{p.reference ? ` · ${p.reference}` : ''} · {p.user_name}</span></td><td style={{ textAlign: 'right' }}><b>{money(p.amount)}</b></td></tr>)}
+        <tr><td>Bill total</td><td style={{ textAlign: 'right' }}>{money(j.total)}</td></tr>
+        <tr><td>Paid</td><td style={{ textAlign: 'right' }}>{money(j.paid)}</td></tr>
+        <tr><td><b>Balance</b></td><td style={{ textAlign: 'right' }}><b>{money(j.balance)}</b></td></tr>
+      </tbody></table>
+      <p style={{ textAlign: 'center', fontWeight: 700, marginTop: 12 }}>{j.balance > 0.009 ? 'PART PAYMENT' : 'PAID IN FULL'}</p>
+      <p style={{ fontSize: 12, textAlign: 'center' }}>Printed {when(new Date().toISOString())}. Thank you for choosing DiiL Autos.</p></div>}
     {what === 'invoice' && <div>{head}
       <h2>Invoice</h2><p>{j.customer_name} · {j.customer_phone}<br />{vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}</p>
       <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>
