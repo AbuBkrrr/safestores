@@ -185,12 +185,17 @@ r.get('/jobs', (req, res) => {
   const mine = req.query.mine ? req.user.id : '';
   const rows = db.prepare(`SELECT j.id, j.number, j.status, j.bay, j.complaint, j.created_at, j.updated_at, j.promised_at, j.custody, j.at_cashier_at, j.technician_id,
       c.name AS customer_name, c.phone AS customer_phone, v.kind, v.make, v.model, v.plate, v.vin, v.device_type, u.name AS technician_name, h.name AS custody_user_name,
-      (SELECT COALESCE(SUM(qty*unit_price),0) FROM job_items i WHERE i.job_id = j.id) - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.job_id = j.id) AS balance
+      (SELECT COALESCE(SUM(qty*unit_price),0) FROM job_items i WHERE i.job_id = j.id) - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.job_id = j.id) AS balance,
+      (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.job_id = j.id AND substr(p.created_at,1,10) = ?) AS paid_today
     FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN vehicles v ON v.id = j.vehicle_id LEFT JOIN users u ON u.id = j.technician_id LEFT JOIN users h ON h.id = j.custody_user_id
     WHERE ((? = '' AND ? = 0) OR (? = 1 AND j.status NOT IN ('released','cancelled')) OR j.status = ?)
       AND (? = '' OR j.custody = ?) AND (? = '' OR j.technician_id = ? OR j.custody_user_id = ?) AND (? = 0 OR j.at_cashier_at IS NOT NULL)
+      AND (? = '' OR (? = 'working' AND j.status IN ('diagnosing','approved','in_progress','quality_check'))
+        OR (? = 'today' AND substr(j.created_at,1,10) = ?) OR (? = 'owing' AND j.status <> 'cancelled' AND balance > 0.009)
+        OR (? = 'paid_today' AND paid_today > 0))
       AND (? = '' OR j.number LIKE ? OR v.plate LIKE ? OR v.vin LIKE ? OR c.phone LIKE ? OR c.name LIKE ?)
-    ORDER BY j.updated_at DESC LIMIT 300`).all(st, open ? 1 : 0, open ? 1 : 0, st, custody, custody, mine, mine, mine, req.query.at_cashier ? 1 : 0,
+    ORDER BY j.updated_at DESC LIMIT 300`).all(now().slice(0, 10), st, open ? 1 : 0, open ? 1 : 0, st, custody, custody, mine, mine, mine, req.query.at_cashier ? 1 : 0,
+    ...(() => { const v = ['working', 'today', 'owing', 'paid_today'].includes(req.query.view) ? req.query.view : ''; return [v, v, v, now().slice(0, 10), v, v]; })(),
     String(req.query.q || '').trim(), ...Array(5).fill(like(req.query.q))).map((x) => (isTech(req) ? { ...noCustomer(x), balance: undefined } : x));
   res.json(rows);
 });

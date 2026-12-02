@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { get, write, download, me, when, vehicleName, openFile, STATUS } from '../api.js';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { get, write, download, me, when, money, vehicleName, openFile, STATUS } from '../api.js';
 import { Chip, Err, Photo, useData, EmailConfirm } from '../components/ui.jsx';
 
 function SearchBox({ q, setQ, placeholder }) {
@@ -8,15 +8,26 @@ function SearchBox({ q, setQ, placeholder }) {
 }
 
 export function Jobs() {
-  const [status, setStatus] = useState('open'); const [q, setQ] = useState('');
-  const { data, error } = useData(() => get(`/jobs?status=${status}&q=${encodeURIComponent(q)}`), [status, q]);
+  const [sp, setSp] = useSearchParams();
+  const VIEWS = { working: 'Being worked on', today: 'Checked in today', owing: 'Owed by customers', paid_today: 'Paid today' };
+  const view = VIEWS[sp.get('view')] ? sp.get('view') : '';
+  const status = view ? '' : (sp.has('status') ? sp.get('status') : 'open');
+  const setStatus = (k) => setSp({ status: k });
+  const [q, setQ] = useState('');
+  const { data, error } = useData(() => get(`/jobs?status=${status}&view=${view}&q=${encodeURIComponent(q)}`), [status, view, q]);
+  const sum = (k) => (data || []).reduce((a, j) => a + (Number(j[k]) || 0), 0);
   return (<div className="card"><div className="row between"><h1>Jobs</h1><Link className="btn" to="/check-in">➕ Check in</Link></div>
-    <div className="tabs">{[['open', 'In the workshop'], ...Object.entries(STATUS).map(([k, [t]]) => [k, t]), ['', 'All']].map(([k, t]) => <button key={k} className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t}</button>)}</div>
+    <div className="tabs">{[['open', 'In the workshop'], ...Object.entries(STATUS).map(([k, [t]]) => [k, t]), ['', 'All']].map(([k, t]) => <button key={k} className={!view && status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t}</button>)}
+      {Object.entries(VIEWS).map(([k, t]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setSp({ view: k })}>{t}</button>)}</div>
+    {view === 'owing' && data && <div className="warn">Total owed: <b>{money(sum('balance'))}</b> on {data.length} job(s). Open a job to send the customer a reminder or take payment.</div>}
+    {view === 'paid_today' && data && <div className="ok">Taken today: <b>{money(sum('paid_today'))}</b> on {data.length} job(s).</div>}
     <SearchBox q={q} setQ={setQ} placeholder="Search job number, plate, VIN, customer…" />
     <Err e={error} />{data?._offline && <div className="warn">Offline: last saved list.</div>}
     <div className="list">{(data || []).map((j) => <Link key={j.id} className="item" to={`/jobs/${j.id}`}>
       <span><b>{j.number}</b> · {vehicleName(j)} {j.plate && <span className="muted">{j.plate}</span>}<div className="small muted">{[j.customer_name, j.complaint?.slice(0, 80)].filter(Boolean).join(' · ')}</div></span>
-      <span style={{ textAlign: 'right' }}><Chip status={j.status} /><div className="small muted">{j.bay || ''} {j.technician_name && `· ${j.technician_name}`}</div></span></Link>)}
+      <span style={{ textAlign: 'right' }}><Chip status={j.status} /><div className="small muted">{j.bay || ''} {j.technician_name && `· ${j.technician_name}`}</div>
+        {view === 'owing' && <div className="small" style={{ color: 'var(--red)', fontWeight: 700 }}>owes {money(j.balance)}</div>}
+        {view === 'paid_today' && <div className="small" style={{ color: 'var(--green)', fontWeight: 700 }}>paid {money(j.paid_today)}</div>}</span></Link>)}
       {data && !data.length && <p className="muted">No jobs.</p>}</div></div>);
 }
 

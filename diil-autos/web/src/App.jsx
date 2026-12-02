@@ -135,13 +135,13 @@ export function Dashboard() {
   return (<>
     {d._offline && <div className="warn">Offline: showing the last saved figures.</div>}
     <div className="grid" style={{ marginBottom: 14 }}>
-      <div className="stat"><b>{d.in_workshop}</b>In the workshop</div>
-      <div className="stat"><b>{c.awaiting_approval || 0}</b>Awaiting approval</div>
-      <div className="stat"><b>{(c.in_progress || 0) + (c.approved || 0) + (c.diagnosing || 0)}</b>Being worked on</div>
-      <div className="stat"><b>{c.ready || 0}</b>Ready for pickup</div>
-      <div className="stat"><b>{d.today.checked_in}</b>Checked in today</div>
-      {d.today.takings !== undefined && <div className="stat"><b>{money(d.today.takings)}</b>Taken today</div>}
-      {d.unpaid !== undefined && <div className="stat"><b>{money(d.unpaid)}</b>Owed by customers</div>}
+      <Link className="stat" to="/jobs?status=open"><b>{d.in_workshop}</b>In the workshop →</Link>
+      <Link className="stat" to="/jobs?status=awaiting_approval"><b>{c.awaiting_approval || 0}</b>Awaiting approval →</Link>
+      <Link className="stat" to="/jobs?view=working"><b>{(c.in_progress || 0) + (c.approved || 0) + (c.diagnosing || 0) + (c.quality_check || 0)}</b>Being worked on →</Link>
+      <Link className="stat" to="/jobs?status=ready"><b>{c.ready || 0}</b>Ready for pickup →</Link>
+      <Link className="stat" to="/jobs?view=today"><b>{d.today.checked_in}</b>Checked in today →</Link>
+      {d.today.takings !== undefined && <Link className="stat" to="/jobs?view=paid_today"><b>{money(d.today.takings)}</b>Taken today →</Link>}
+      {d.unpaid !== undefined && <Link className="stat" to="/jobs?view=owing"><b>{money(d.unpaid)}</b>Owed by customers →</Link>}
     </div>
     <div className="grid">
       <div className="card list"><h2>✅ Ready for pickup</h2>{d.ready.length ? d.ready.map((j) => <Row key={j.id} j={j} extra={j.customer_phone} />) : <p className="muted">None</p>}</div>
