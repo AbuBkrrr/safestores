@@ -1,4 +1,4 @@
-// "Install DiiL Autos" prompt, shown once on every visit (not inside the installed apps):
+// "Install DiiL Autos" prompt on the staff sign-in page, once per visit (not inside the installed apps):
 // Android: download the app (APK) · Windows: download the installer · iPhone/iPad: Add to Home Screen.
 (function () {
   try { if (sessionStorage.getItem('diil_install_shown')) return; } catch (e) { /* private mode */ }
@@ -14,7 +14,7 @@
   var shown = false;
   function el(html) { var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
   function show() {
-    if (shown) return;
+    if (shown || location.pathname !== '/login') return; // staff sign-in page only
     var body, actions;
     if (android) {
       body = '<b>Get the DiiL Autos app</b><span>Install it on this phone: quicker to open, with camera scanning and job alerts.</span><small>When the download finishes, open it and allow installing from your browser if asked.</small>';
@@ -53,5 +53,6 @@
       setTimeout(function () { box.remove(); }, t.tagName === 'A' ? 400 : 0);
     });
   }
-  window.addEventListener('load', function () { setTimeout(function () { if (android || ios || windows || deferred) show(); }, 1500); });
+  // The sign-in page can be reached without a page load (redirect inside the app), so keep checking for a few seconds.
+  var tries = 0, t = setInterval(function () { if (shown || ++tries > 20) return clearInterval(t); if (location.pathname === '/login' && (android || ios || windows || deferred)) show(); }, 1000);
 })();
