@@ -293,9 +293,11 @@ r.post('/jobs/:id/payments', allow('owner', 'cashier'), wrap((req, res) => {
   const amount = Math.round(Number(b.amount) * 100) / 100;
   if (!(amount > 0) || !['cash', 'transfer', 'pos', 'other'].includes(b.method)) return res.status(400).json({ error: 'Amount and payment method are needed' });
   const id = idOr(b.id);
-  const r1 = db.prepare('INSERT INTO payments (id, job_id, amount, method, reference, user_id) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-    .run(id, req.params.id, amount, b.method, S(b.reference, 120), req.user.id);
-  if (r1.changes) { event(req.params.id, 'payment', `Paid ${amount.toLocaleString()} by ${b.method}`, req.user.id); touch(req.params.id); audit(req.user.id, 'payment', 'job', req.params.id, amount); emailCustomer(req.params.id, 'payment', { last_payment: amount }); }
+  const jobNo = db.prepare('SELECT number FROM jobs WHERE id = ?').get(req.params.id).number;
+  const receiptNo = `${jobNo}-P${db.prepare('SELECT COUNT(*) AS n FROM payments WHERE job_id = ?').get(req.params.id).n + 1}`;
+  const r1 = db.prepare('INSERT INTO payments (id, job_id, amount, method, reference, receipt_no, user_id) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+    .run(id, req.params.id, amount, b.method, S(b.reference, 120), receiptNo, req.user.id);
+  if (r1.changes) { event(req.params.id, 'payment', `${receiptNo}: paid ${amount.toLocaleString()} by ${b.method}${S(b.reference) ? ` (ref ${S(b.reference, 60)})` : ''}`, req.user.id); touch(req.params.id); audit(req.user.id, 'payment', 'job', req.params.id, amount); emailCustomer(req.params.id, 'payment', { last_payment: amount }); }
   res.status(201).json({ id, ...total(req.params.id) });
 }));
 

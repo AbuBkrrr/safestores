@@ -30,7 +30,7 @@ export default function Print() {
       <h2 style={{ textAlign: 'center' }}>Payment receipt</h2>
       <p>{j.customer_name} · {j.customer_phone}<br />{vehicleName(j)} {j.plate}</p>
       <table><tbody>
-        {j.payments.map((p) => <tr key={p.id}><td>{when(p.created_at)}<br /><span style={{ fontSize: 12 }}>{p.method}{p.reference ? ` · ${p.reference}` : ''} · {p.user_name}</span></td><td style={{ textAlign: 'right' }}><b>{money(p.amount)}</b></td></tr>)}
+        {j.payments.map((p) => <tr key={p.id}><td><b>{p.receipt_no}</b><br />{when(p.created_at)}<br /><span style={{ fontSize: 12 }}>{p.method}{p.reference ? ` · ${p.reference}` : ''} · {p.user_name}</span></td><td style={{ textAlign: 'right' }}><b>{money(p.amount)}</b></td></tr>)}
         <tr><td>Bill total</td><td style={{ textAlign: 'right' }}>{money(j.total)}</td></tr>
         <tr><td>Paid</td><td style={{ textAlign: 'right' }}>{money(j.paid)}</td></tr>
         <tr><td><b>Balance</b></td><td style={{ textAlign: 'right' }}><b>{money(j.balance)}</b></td></tr>
