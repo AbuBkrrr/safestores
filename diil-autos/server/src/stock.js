@@ -18,7 +18,8 @@ const STORE = ['owner', 'storekeeper'];
 r.get('/stock', (req, res) => {
   const q = String(req.query.q || '').trim(); const like = `%${q.replace(/[%_]/g, '')}%`;
   res.json(db.prepare(`SELECT *, (reorder_level IS NOT NULL AND qty <= reorder_level) AS low FROM stock_items
-    WHERE ? = '' OR name LIKE ? OR part_number LIKE ? OR barcode = ? ORDER BY name LIMIT 500`).all(q, like, like, q));
+    WHERE ? = '' OR name LIKE ? OR part_number LIKE ? OR barcode = ? ORDER BY name LIMIT 500`).all(q, like, like, q)
+    .map((i) => (req.user.role === 'technician' ? { ...i, cost: undefined, price: undefined } : i))); // technicians see what is in stock, not prices
 });
 
 function saveItem(b, userId) {
@@ -45,7 +46,7 @@ r.patch('/stock/:id', allow(...STORE), wrap((req, res) => {
   }
   res.json(db.prepare('SELECT * FROM stock_items WHERE id = ?').get(it.id));
 }));
-r.get('/stock/:id/moves', (req, res) => res.json(db.prepare(`SELECT m.*, u.name AS user_name, j.number AS job_number, s.invoice_no, s.supplier
+r.get('/stock/:id/moves', allow(...STORE), (req, res) => res.json(db.prepare(`SELECT m.*, u.name AS user_name, j.number AS job_number, s.invoice_no, s.supplier
   FROM stock_moves m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN jobs j ON j.id = m.job_id LEFT JOIN stock_receipts s ON s.id = m.receipt_id
   WHERE m.item_id = ? ORDER BY m.created_at DESC LIMIT 200`).all(req.params.id)));
 
@@ -100,15 +101,15 @@ r.post('/stock/receipts/read', allow(...STORE), upload.single('file'), wrap(asyn
     res.json({ ...out, text });
   } finally { fs.rm(f.path, () => {}); }
 }));
-r.get('/stock/receipts', (req, res) => res.json(db.prepare(`SELECT s.*, u.name AS user_name, (SELECT COUNT(*) FROM stock_moves m WHERE m.receipt_id = s.id) AS lines
+r.get('/stock/receipts', allow(...STORE), (req, res) => res.json(db.prepare(`SELECT s.*, u.name AS user_name, (SELECT COUNT(*) FROM stock_moves m WHERE m.receipt_id = s.id) AS lines
   FROM stock_receipts s LEFT JOIN users u ON u.id = s.user_id ORDER BY s.created_at DESC LIMIT 200`).all()));
-r.get('/stock/receipts/:id', (req, res) => {
+r.get('/stock/receipts/:id', allow(...STORE), (req, res) => {
   const s = db.prepare('SELECT * FROM stock_receipts WHERE id = ?').get(req.params.id);
   if (!s) return res.status(404).json({ error: 'Not found' });
   s.lines = db.prepare('SELECT m.*, i.name, i.part_number, i.unit FROM stock_moves m JOIN stock_items i ON i.id = m.item_id WHERE m.receipt_id = ?').all(s.id);
   res.json(s);
 });
-r.get('/stock/receipts/:id/file', (req, res) => {
+r.get('/stock/receipts/:id/file', allow(...STORE), (req, res) => {
   const s = db.prepare('SELECT * FROM stock_receipts WHERE id = ?').get(req.params.id);
   const p = s?.file_stored && path.join(DIR, s.file_stored);
   if (!p || !fs.existsSync(p)) return res.status(404).json({ error: 'No invoice file' });
@@ -127,7 +128,7 @@ r.post('/stock/:id/issue', allow('owner', 'storekeeper', 'technician'), wrap((re
   const qty = num(b.qty, 1);
   if (!(qty > 0)) return res.status(400).json({ error: 'Quantity is needed' });
   if (qty > it.qty) return res.status(400).json({ error: `Only ${it.qty} ${it.unit} of ${it.name} in the store` });
-  const price = b.unit_price === '' || b.unit_price == null ? it.price : Math.max(0, num(b.unit_price));
+  const price = b.unit_price === '' || b.unit_price == null || req.user.role === 'technician' ? it.price : Math.max(0, num(b.unit_price)); // technicians don't set prices
   db.transaction(() => {
     db.prepare('UPDATE stock_items SET qty = qty - ?, updated_at = ? WHERE id = ?').run(qty, now(), it.id);
     db.prepare("INSERT INTO stock_moves (id, item_id, job_id, kind, qty, unit_cost, user_id) VALUES (?,?,?,'used',?,?,?)").run(moveId, it.id, j.id, -qty, it.cost, req.user.id);

@@ -45,8 +45,8 @@ export default function Job() {
         </div></div>
       <div className="grid" style={{ marginTop: 10 }}>
         <div><b><Link to={`/vehicles/${j.vehicle_id}`}>{vehicleName(j)}</Link></b><div className="muted small">{[j.plate, j.vin && `VIN ${j.vin}`, j.color].filter(Boolean).join(' · ')}</div></div>
-        <div><b>{front || cash ? <Link to={`/customers/${j.customer_id}`}>{j.customer_name}</Link> : j.customer_name}</b><div className="small">{j.customer_phone} {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">WhatsApp</a>}</div>
-          {j.customer_email && <div className="small">{j.customer_email} {j.customer_email_verified ? <span className="pill ok-pill">✔ confirmed</span> : <Link to={`/customers/${j.customer_id}`} className="pill">not confirmed: confirm</Link>}</div>}</div>
+        {u.role !== 'technician' && <div><b>{front || cash ? <Link to={`/customers/${j.customer_id}`}>{j.customer_name}</Link> : j.customer_name}</b><div className="small">{j.customer_phone} {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">WhatsApp</a>}</div>
+          {j.customer_email && <div className="small">{j.customer_email} {j.customer_email_verified ? <span className="pill ok-pill">✔ confirmed</span> : <Link to={`/customers/${j.customer_id}`} className="pill">not confirmed: confirm</Link>}</div>}</div>}
         <div className="small">In: {when(j.created_at)}<br />Promised: {when(j.promised_at)}{j.mileage && <><br />Mileage: {j.mileage} km · Fuel {j.fuel_level || '—'}</>}</div>
       </div>
       {j.complaint && <p><b>Complaint:</b> {j.complaint}</p>}
@@ -68,8 +68,8 @@ export default function Job() {
       {u.role !== 'cashier' && <div className="card"><h2>Diagnosis / faults confirmed</h2><Diagnosis j={j} act={act} disabled={!tech} /></div>}
     </div>
 
-    <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={front || cash} />
-    {(tech || store) && !closed && <Parts j={j} act={act} />}
+    {u.role !== 'technician' && <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={front || cash} />}
+    {(tech || store) && !closed && <Parts j={j} act={act} prices={u.role !== 'technician'} />}
     {tech && <DeviceFiles j={j} act={act} tech={tech} />}
     {tech && <Ecu j={j} act={act} tech={tech} />}
     {tech && <Keys j={j} act={act} tech={tech} />}
@@ -322,17 +322,17 @@ function Share({ j, act }) {
 }
 
 /** Take a part from the store for this job: stock goes down and it is added to the bill. */
-function Parts({ j, act }) {
+function Parts({ j, act, prices }) {
   const { data } = useData(() => get('/stock'), []);
   const [f, setF] = useState({ item: '', qty: 1, price: '' });
   const item = (data || []).find((i) => i.id === f.item);
   return (<div className="card"><h2>🔩 Parts from the store</h2>
     {(j.stock_used || []).map((m) => <div key={m.id} className="small">{when(m.created_at)} · {-m.qty} {m.unit} {m.name}</div>)}
-    <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/stock/${f.item}/issue`, { id: uuid(), job_id: j.id, qty: Number(f.qty), unit_price: f.price }), 'Part taken from stock and added to the bill.').then(() => setF({ item: '', qty: 1, price: '' })); }}>
+    <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/stock/${f.item}/issue`, { id: uuid(), job_id: j.id, qty: Number(f.qty), unit_price: f.price }), prices ? 'Part taken from stock and added to the bill.' : 'Part taken from stock.').then(() => setF({ item: '', qty: 1, price: '' })); }}>
       <select value={f.item} onChange={(e) => setF({ ...f, item: e.target.value, price: '' })} required style={{ flex: 2, minWidth: 180 }}>
-        <option value="">Choose a part…</option>{(data || []).filter((i) => i.qty > 0).map((i) => <option key={i.id} value={i.id}>{i.name}{i.part_number ? ` (${i.part_number})` : ''} · {i.qty} {i.unit} · {money(i.price)}</option>)}</select>
+        <option value="">Choose a part…</option>{(data || []).filter((i) => i.qty > 0).map((i) => <option key={i.id} value={i.id}>{i.name}{i.part_number ? ` (${i.part_number})` : ''} · {i.qty} {i.unit}{prices ? ` · ${money(i.price)}` : ''}</option>)}</select>
       <input type="number" min="0.01" step="any" max={item?.qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} style={{ width: 80 }} />
-      <input type="number" min="0" step="any" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={item ? `Price ${item.price}` : 'Price'} style={{ width: 120 }} />
+      {prices && <input type="number" min="0" step="any" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={item ? `Price ${item.price}` : 'Price'} style={{ width: 120 }} />}
       <button className="btn">Use on this job</button></form>
   </div>);
 }

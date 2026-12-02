@@ -107,6 +107,10 @@ function upsertVehicle(v, customerId, userId) {
   audit(userId, 'vehicle.saved', 'vehicle', id);
   return id;
 }
+// Technicians work on the car only: no customer details, no prices or payments.
+const isTech = (req) => req.user.role === 'technician';
+const noCustomer = (o) => ({ ...o, customer_name: undefined, customer_phone: undefined, customer_email: undefined, customer_email_verified: undefined, customer_id: undefined });
+r.use(['/customers', '/customers/:id', '/customers/:id/export'], (req, res, next) => (isTech(req) ? res.status(403).json({ error: 'Technicians do not see customer details' }) : next()));
 const like = (q) => `%${String(q || '').trim().replace(/[%_]/g, '')}%`;
 
 r.get('/customers', (req, res) => res.json(db.prepare(
@@ -125,7 +129,7 @@ r.get('/customers/:id', (req, res) => {
 r.get('/vehicles', (req, res) => res.json(db.prepare(
   `SELECT v.*, c.name AS customer_name, c.phone AS customer_phone FROM vehicles v JOIN customers c ON c.id = v.customer_id
    WHERE ? = '' OR v.vin LIKE ? OR v.plate LIKE ? OR v.make LIKE ? OR v.model LIKE ? OR v.serial_number LIKE ? OR c.phone LIKE ? OR c.name LIKE ?
-   ORDER BY v.updated_at DESC LIMIT 200`).all(String(req.query.q || '').trim(), ...Array(7).fill(like(req.query.q)))));
+   ORDER BY v.updated_at DESC LIMIT 200`).all(String(req.query.q || '').trim(), ...Array(7).fill(like(req.query.q))).map((v) => (isTech(req) ? noCustomer(v) : v))));
 r.post('/vehicles', wrap((req, res) => {
   const b = req.body || {};
   if (!isId(b.customer_id) || !db.prepare('SELECT 1 FROM customers WHERE id = ?').get(b.customer_id)) return res.status(400).json({ error: 'Choose the customer first' });
@@ -144,7 +148,7 @@ r.get('/vehicles/:id', (req, res) => {
   v.ecu = db.prepare('SELECT e.*, j.number AS job_number FROM ecu_records e LEFT JOIN jobs j ON j.id = e.job_id WHERE e.vehicle_id = ? ORDER BY e.created_at DESC').all(v.id);
   v.keys = db.prepare('SELECT k.*, j.number AS job_number FROM key_records k LEFT JOIN jobs j ON j.id = k.job_id WHERE k.vehicle_id = ? ORDER BY k.created_at DESC').all(v.id).map(keyView);
   v.files = db.prepare('SELECT a.*, j.number AS job_number FROM attachments a LEFT JOIN jobs j ON j.id = a.job_id WHERE a.vehicle_id = ? ORDER BY a.created_at DESC').all(v.id);
-  res.json(v);
+  res.json(isTech(req) ? noCustomer(v) : v);
 });
 
 // ---------------------------------------------------------------- jobs
@@ -161,7 +165,7 @@ r.get('/jobs', (req, res) => {
       AND (? = '' OR j.custody = ?) AND (? = '' OR j.technician_id = ? OR j.custody_user_id = ?) AND (? = 0 OR j.at_cashier_at IS NOT NULL)
       AND (? = '' OR j.number LIKE ? OR v.plate LIKE ? OR v.vin LIKE ? OR c.phone LIKE ? OR c.name LIKE ?)
     ORDER BY j.updated_at DESC LIMIT 300`).all(st, open ? 1 : 0, open ? 1 : 0, st, custody, custody, mine, mine, mine, req.query.at_cashier ? 1 : 0,
-    String(req.query.q || '').trim(), ...Array(5).fill(like(req.query.q)));
+    String(req.query.q || '').trim(), ...Array(5).fill(like(req.query.q))).map((x) => (isTech(req) ? { ...noCustomer(x), balance: undefined } : x));
   res.json(rows);
 });
 
@@ -212,6 +216,10 @@ r.get('/jobs/:id', (req, res) => {
   j.handovers = db.prepare(`SELECT h.*, f.name AS from_name, t.name AS to_name, a.name AS accepted_name FROM handovers h LEFT JOIN users f ON f.id = h.from_user_id
     LEFT JOIN users t ON t.id = h.to_user_id LEFT JOIN users a ON a.id = h.accepted_by WHERE h.job_id = ? ORDER BY h.created_at`).all(j.id);
   j.stock_used = db.prepare('SELECT m.*, s.name, s.unit FROM stock_moves m JOIN stock_items s ON s.id = m.item_id WHERE m.job_id = ? ORDER BY m.created_at').all(j.id);
+  if (isTech(req)) {
+    Object.assign(j, noCustomer(j), { items: [], payments: [], total: undefined, paid: undefined, balance: undefined, signature: undefined });
+    j.stock_used = j.stock_used.map((m) => ({ ...m, unit_cost: undefined }));
+  }
   if (['technician', 'storekeeper'].includes(req.user.role)) j.release_code = undefined; // only reception / cashier / owner hand cars back
   if (!['owner', 'receptionist', 'cashier'].includes(req.user.role)) { j.customer_email = undefined; j.signature = undefined; }
   res.json(j);
@@ -448,7 +456,7 @@ r.get('/search', (req, res) => {
     tag_job_id: tag?.job_id || null,
     jobs: db.prepare("SELECT j.id, j.number, j.status, v.make, v.model, v.plate, v.device_type FROM jobs j JOIN vehicles v ON v.id = j.vehicle_id WHERE j.number LIKE ? ORDER BY j.created_at DESC LIMIT 20").all(like(q)),
     vehicles: db.prepare('SELECT v.id, v.kind, v.make, v.model, v.year, v.plate, v.vin, v.device_type, c.name AS customer_name FROM vehicles v JOIN customers c ON c.id = v.customer_id WHERE v.vin LIKE ? OR v.plate LIKE ? OR v.serial_number LIKE ? LIMIT 20').all(like(q), like(q), like(q)),
-    customers: db.prepare('SELECT id, name, phone FROM customers WHERE name LIKE ? OR phone LIKE ? LIMIT 20').all(like(q), like(q)),
+    customers: isTech(req) ? [] : db.prepare('SELECT id, name, phone FROM customers WHERE name LIKE ? OR phone LIKE ? LIMIT 20').all(like(q), like(q)),
   });
 });
 r.get('/audit', allow('owner'), (req, res) => res.json(db.prepare('SELECT a.*, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 500').all()));

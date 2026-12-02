@@ -47,9 +47,9 @@ function Items({ manage }) {
         <div className="row"><button className="btn">Save</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancel</button></div>
       </form>}
     </div>
-    <div className="card scroll"><table><thead><tr><th>Item</th><th>Part no.</th><th>In stock</th><th>Price</th><th>Location</th>{manage && <th />}</tr></thead><tbody>
+    <div className="card scroll"><table><thead><tr><th>Item</th><th>Part no.</th><th>In stock</th>{manage && <th>Price</th>}<th>Location</th>{manage && <th />}</tr></thead><tbody>
       {(data || []).map((i) => <tr key={i.id}><td><b>{i.name}</b></td><td className="small">{i.part_number}</td>
-        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.qty} {i.unit}{i.low ? ' ⚠️' : ''}</td><td>{money(i.price)}</td><td className="small">{i.location}</td>
+        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.qty} {i.unit}{i.low ? ' ⚠️' : ''}</td>{manage && <td>{money(i.price)}</td>}<td className="small">{i.location}</td>
         {manage && <td><button className="btn sm ghost" onClick={() => setEdit({ ...i })}>Edit / count</button></td>}</tr>)}
       {!(data || []).length && <tr><td colSpan={6} className="muted">No items yet.{manage ? ' Receive a delivery to add stock.' : ''}</td></tr>}
     </tbody></table></div>
