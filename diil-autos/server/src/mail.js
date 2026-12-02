@@ -1,11 +1,13 @@
 // Email: verification codes for staff and customers, and job cards, quotes,
 // "ready for pickup" and invoices for customers whose address is confirmed.
-// Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM in .env.
+// Set RESEND_API_KEY (Resend, over HTTPS) or SMTP_HOST, SMTP_PORT, SMTP_USER,
+// SMTP_PASS, plus MAIL_FROM, in .env.
 const nodemailer = require('nodemailer');
 
 const outbox = []; // MAIL_TRANSPORT=memory (tests): mails are kept here instead of sent
 const memory = process.env.MAIL_TRANSPORT === 'memory';
-const enabled = () => memory || !!process.env.SMTP_HOST;
+const resendKey = () => (process.env.RESEND_API_KEY || '').trim();
+const enabled = () => memory || !!resendKey() || !!process.env.SMTP_HOST;
 let transport;
 function tx() {
   if (!transport) {
@@ -20,8 +22,16 @@ function tx() {
 const FROM = () => process.env.MAIL_FROM || `DiiL Autos <${process.env.SMTP_USER || 'no-reply@diilautos.com.ng'}>`;
 
 async function send(to, subject, html, text) {
-  if (!enabled()) throw Object.assign(new Error('Email is not set up on the server yet (SMTP settings in .env)'), { status: 503 });
+  if (!enabled()) throw Object.assign(new Error('Email is not set up on the server yet (RESEND_API_KEY or SMTP settings in .env)'), { status: 503 });
   if (memory) { outbox.push({ to, subject, html, text }); return { ok: true }; }
+  if (resendKey()) {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST', headers: { Authorization: `Bearer ${resendKey()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: FROM(), to: [to], subject, html, text: text || undefined }),
+    });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(`Resend: ${d.message || r.status}`); }
+    return { ok: true };
+  }
   await tx().sendMail({ from: FROM(), to, subject, html, text: text || html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() });
   return { ok: true };
 }
