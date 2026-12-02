@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { get, post, me, token, setSession } from '../api.js';
-import { Err, Field, QR, useData } from '../components/ui.jsx';
+import { Err, Field, QR, useData, PasswordInput } from '../components/ui.jsx';
 
 /** Two-step sign-in for the signed-in person: turn on with an authenticator app, backup codes, turn off. */
 export default function Security({ gate }) {
@@ -42,7 +42,7 @@ export default function Security({ gate }) {
       <button className="btn ghost sm" onClick={newCodes}>Make new backup codes</button>
       {!(data.required && me()?.role !== 'owner') && <form onSubmit={disable} style={{ marginTop: 16, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
         <h3>Turn off</h3>
-        <div className="grid"><Field label="Password"><input type="password" value={off.password} onChange={(e) => setOff({ ...off, password: e.target.value })} required /></Field>
+        <div className="grid"><Field label="Password"><PasswordInput value={off.password} onChange={(e) => setOff({ ...off, password: e.target.value })} required /></Field>
           <Field label="Code from the app (or a backup code)"><input value={off.code} onChange={(e) => setOff({ ...off, code: e.target.value })} required /></Field></div>
         <button className="btn ghost sm" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} disabled={busy}>Turn off two-step sign-in</button>
       </form>}
