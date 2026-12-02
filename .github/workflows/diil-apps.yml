@@ -1,0 +1,70 @@
+name: DiiL Autos apps
+
+# Builds the DiiL Autos Android app (APK) and Windows installer and puts them on
+# the "diil-autos-apps" release, with fixed file names. diilautos.com.ng/download/android
+# and /download/windows always point there. This release is never marked "latest",
+# so SAFE Stores' own download links are not affected.
+# Runs when something under diil-autos/android-app or diil-autos/desktop changes on main, or by hand.
+
+on:
+  push:
+    branches: [main]
+    paths: ['diil-autos/android-app/**', 'diil-autos/desktop/**', '.github/workflows/diil-apps.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: diil-autos/desktop, shell: bash } }
+    env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'npm', cache-dependency-path: diil-autos/desktop/package-lock.json }
+      - run: npm ci
+      - run: npm run build:win
+      - run: mkdir -p out && cp "$(ls release/*.exe | grep -vi blockmap | head -1)" out/DiiL-Autos-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: diil-windows, path: diil-autos/desktop/out/*, retention-days: 14, if-no-files-found: error }
+
+  android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: diil-autos/android-app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'npm', cache-dependency-path: diil-autos/android-app/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - run: npm ci && npx cap sync android
+      - name: Build the APK
+        working-directory: diil-autos/android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          mkdir -p ../out && cp app/build/outputs/apk/debug/app-debug.apk ../out/DiiL-Autos-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: diil-android, path: diil-autos/android-app/out/*, retention-days: 14, if-no-files-found: error }
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: diil-autos-apps
+          target_commitish: ${{ github.sha }}
+          name: DiiL Autos apps
+          make_latest: 'false'
+          overwrite_files: true
+          files: dist/*
+          body: |
+            DiiL Autos apps (updated ${{ github.event.head_commit.timestamp || 'by hand' }}):
+            - **Android:** `DiiL-Autos-Android.apk` (or diilautos.com.ng/download/android). Open it on the phone and allow installing from this source.
+            - **Windows:** `DiiL-Autos-Windows.exe` (or diilautos.com.ng/download/windows). If Windows warns, click More info → Run anyway.
+            - **iPhone / iPad:** open diilautos.com.ng in Safari → Share → Add to Home Screen.

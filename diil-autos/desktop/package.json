@@ -1,0 +1,25 @@
+{
+  "name": "diil-autos-desktop",
+  "productName": "DiiL Autos",
+  "version": "1.0.0",
+  "description": "DiiL Autos for Windows: the workshop app in its own window",
+  "main": "main.js",
+  "author": "DiiL Autos",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "ng.com.diilautos.app",
+    "productName": "DiiL Autos",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["main.js", "package.json"],
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "DiiL Autos", "artifactName": "DiiL-Autos-Setup.${ext}" }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}
