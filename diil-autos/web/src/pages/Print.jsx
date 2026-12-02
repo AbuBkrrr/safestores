@@ -11,7 +11,7 @@ export default function Print() {
   if (error) return <Err e={error} />;
   if (!j) return <p>Loading…</p>;
   const head = <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '3px solid #0b4fd6', paddingBottom: 8, marginBottom: 12 }}>
-    <div><div style={{ fontSize: 26, fontWeight: 900, color: '#0b4fd6' }}>DiiL Autos</div><div style={{ fontSize: 12 }}>Car electronics · Brainbox & key programming · Repairs</div></div>
+    <div><div style={{ fontSize: 26, fontWeight: 900, color: '#0b4fd6' }}>DiiL Autos</div><div style={{ fontSize: 12 }}>Auto electrical repairs & installations</div></div>
     <div style={{ textAlign: 'right' }}><b style={{ fontSize: 18 }}>{j.number}</b><div style={{ fontSize: 12 }}>{when(j.created_at)}</div></div></div>;
   return (<div style={{ padding: 16, maxWidth: 800, margin: '0 auto', background: '#fff', minHeight: '100vh' }}>
     <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print</button><Link className="btn ghost" to={`/jobs/${j.id}`}>← Back to job</Link></div>
