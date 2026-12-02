@@ -17,7 +17,8 @@ const backup = require('./backup');
 const r = express.Router();
 const STATUSES = ['received', 'diagnosing', 'awaiting_approval', 'approved', 'in_progress', 'quality_check', 'ready', 'released', 'cancelled'];
 const STAFF = ['owner', 'receptionist', 'technician', 'cashier', 'storekeeper'];
-const userView = (u) => ({ id: u.id, name: u.name, role: u.role, email: u.email || null, email_verified: !!u.email_verified });
+const twofa = require('./twofa');
+const userView = (u) => ({ id: u.id, name: u.name, role: u.role, email: u.email || null, email_verified: !!u.email_verified, twofa_enabled: !!u.totp_enabled, twofa_required: twofa.required() });
 // Staff confirm their email before using the app (when email is set up on the server).
 const emailRequired = () => mail.enabled() && process.env.REQUIRE_STAFF_EMAIL !== '0';
 
@@ -35,12 +36,23 @@ r.post('/auth/login', wrap((req, res) => {
   const { phone, password } = req.body || {};
   const u = db.prepare('SELECT * FROM users WHERE phone = ? AND active = 1').get(S(phone, 40));
   if (!u || !bcrypt.compareSync(String(password || ''), u.password_hash)) return res.status(401).json({ error: 'Wrong phone number or password' });
+  if (u.totp_enabled) return res.json({ need_2fa: true, ticket: twofa.ticketFor(u) }); // step 2: the code from the app
   audit(u.id, 'login', 'user', u.id);
   res.json({ token: sign(u), user: userView(u), email_required: emailRequired() });
 }));
+r.post('/auth/2fa', wrap((req, res) => {
+  const u = twofa.userFromTicket(req.body?.ticket);
+  if (!u) return res.status(401).json({ error: 'Sign in again: that took too long' });
+  const how = twofa.verifyUserCode(u, req.body?.code);
+  if (!how) { audit(u.id, '2fa.failed', 'user', u.id); return res.status(401).json({ error: 'Wrong code' }); }
+  audit(u.id, how === 'backup' ? 'login.backup_code' : 'login', 'user', u.id);
+  const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(u.id);
+  res.json({ token: sign(fresh), user: userView(fresh), email_required: emailRequired(), backup_left: JSON.parse(fresh.backup_codes || '[]').length });
+}));
 
 r.use(requireAuth);
-r.get('/me', (req, res) => res.json({ ...userView(req.user), email_required: emailRequired() }));
+r.get('/me', (req, res) => res.json({ ...userView(db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)), email_required: emailRequired() }));
+r.use('/me/2fa', twofa.me);
 r.use('/verify', require('./verify'));
 r.post('/me/email', wrap((req, res) => {
   const email = verifyEmailToken(req.body?.email_token);
@@ -51,9 +63,19 @@ r.post('/me/email', wrap((req, res) => {
 }));
 r.use((req, res, next) => (emailRequired() && !req.user.email_verified
   ? res.status(403).json({ error: 'Confirm your own staff email first (sign out and back in to get the code)', code: 'EMAIL_UNVERIFIED' }) : next()));
+// When the owner requires it, everyone turns on two-step sign-in before using the app.
+r.use((req, res, next) => (twofa.required() && !req.user.totp_enabled
+  ? res.status(403).json({ error: 'Turn on two-step sign-in first', code: 'TWOFA_SETUP' }) : next()));
+r.put('/settings/require-2fa', allow('owner'), wrap((req, res) => {
+  const on = !!req.body?.on;
+  if (on && !db.prepare('SELECT totp_enabled FROM users WHERE id = ?').get(req.user.id).totp_enabled) return res.status(400).json({ error: 'Turn on two-step sign-in for your own account first' });
+  db.prepare("INSERT INTO settings (key, value) VALUES ('require_2fa', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(on ? '1' : '0');
+  audit(req.user.id, on ? '2fa.required_on' : '2fa.required_off', 'settings', null);
+  res.json({ required: on });
+}));
 
 // ---------------------------------------------------------------- staff
-r.get('/users', (req, res) => res.json(db.prepare(`SELECT id, name, ${req.user.role === 'owner' ? 'phone, email, email_verified, ' : ''}role, active, created_at FROM users WHERE deleted_at IS NULL ORDER BY name`).all()));
+r.get('/users', (req, res) => res.json(db.prepare(`SELECT id, name, ${req.user.role === 'owner' ? 'phone, email, email_verified, totp_enabled, ' : ''}role, active, created_at FROM users WHERE deleted_at IS NULL ORDER BY name`).all()));
 r.post('/users', allow('owner'), wrap((req, res) => {
   const { name, phone, role, password } = req.body || {};
   if (!S(name) || !S(phone) || !STAFF.includes(role) || String(password || '').length < 8) return res.status(400).json({ error: 'Name, phone, role and a password of at least 8 characters are needed' });
@@ -84,6 +106,10 @@ r.patch('/users/:id', allow('owner'), wrap((req, res) => {
   if (password) {
     if (String(password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(password, 10), req.params.id);
+  }
+  if (req.body?.reset_2fa) { // lost phone: they set it up again at their next sign-in
+    db.prepare('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled = 0, backup_codes = NULL, totp_last_step = NULL WHERE id = ?').run(target.id);
+    audit(req.user.id, '2fa.reset', 'user', target.id);
   }
   audit(req.user.id, 'user.changed', 'user', req.params.id);
   res.json({ ok: true });

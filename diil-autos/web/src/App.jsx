@@ -4,6 +4,7 @@ import { get, write, post, me, token, setSession, onSync, queueCount, flush, mon
 import { Chip, Err, Field, useData, QrScanner, EmailConfirm } from './components/ui.jsx';
 import Home from './pages/Home.jsx';
 import Stock from './pages/Stock.jsx';
+import Security from './pages/Security.jsx';
 import CheckIn from './pages/CheckIn.jsx';
 import Job from './pages/Job.jsx';
 import { Jobs, Vehicles, Vehicle, Customers, Customer } from './pages/Lists.jsx';
@@ -100,7 +101,7 @@ function Shell({ children }) {
     <header className="top">
       <Link to="/home" className="logo">DiiL <b>Autos</b></Link>
       <nav>{links.map(([to, t]) => <NavLink key={to} to={to} end>{t}</NavLink>)}</nav>
-      <div className="who"><SyncBadge /><Bell /><span>{u?.name} · {ROLE_NAME[u?.role] || u?.role}</span>
+      <div className="who"><SyncBadge /><Bell /><Link to="/security" style={{ color: 'inherit' }} title="Your account security">{u?.twofa_enabled ? '🔒' : '🔓'} {u?.name} · {ROLE_NAME[u?.role] || u?.role}</Link>
         <button className="btn sm ghost" onClick={() => { setSession(null); nav('/login'); }}>Sign out</button></div>
     </header>
     <main>{children}</main>
@@ -110,11 +111,26 @@ function Shell({ children }) {
 function Login() {
   const nav = useNavigate();
   const [setup, setSetup] = useState(null); const [f, setF] = useState({ name: '', phone: '', password: '' }); const [err, setErr] = useState(null);
+  const [step2, setStep2] = useState(null); const [code, setCode] = useState('');
+  const done = (d) => { setSession(d.token, { ...d.user, email_required: !!d.email_required }); if (d.backup_left !== undefined && d.backup_left < 3) alert(`Only ${d.backup_left} backup code(s) left. Make new ones on the Security page.`); window.location.replace('/home'); }; // a full load so the whole app sees the new session
   useEffect(() => { get('/setup').then((d) => setSetup(!!d.needsSetup)).catch(() => setSetup(false)); }, []);
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
-    try { const d = await write('POST', setup ? '/setup' : '/auth/login', f); if (d.queued) throw new Error('Connect to the internet to sign in'); setSession(d.token, { ...d.user, email_required: !!d.email_required }); nav('/home'); } catch (x) { setErr(x); }
+    try {
+      if (step2) return done(await post('/auth/2fa', { ticket: step2, code }));
+      const d = await write('POST', setup ? '/setup' : '/auth/login', f); if (d.queued) throw new Error('Connect to the internet to sign in');
+      if (d.need_2fa) { setStep2(d.ticket); setCode(''); return; }
+      done(d);
+    } catch (x) { setErr(x); if (step2 && x.status === 401 && /again/.test(x.message)) setStep2(null); }
   };
+  if (step2) return (<div className="center"><form className="card" onSubmit={submit}>
+    <p className="brand-big">DiiL Autos</p>
+    <p className="muted">Two-step sign-in: type the 6-digit code from your authenticator app, or one of your backup codes.</p>
+    <Err e={err} />
+    <Field label="Code"><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus required style={{ fontSize: 22, letterSpacing: 4 }} /></Field>
+    <button className="btn" style={{ width: '100%' }}>Sign in</button>
+    <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setStep2(null)}>← Back</button>
+  </form></div>);
   return (<div className="center"><form className="card" onSubmit={submit}>
     <p className="brand-big">DiiL Autos</p>
     <p className="muted">{setup ? 'First time: create the owner account.' : 'Workshop sign in'}</p>
@@ -171,6 +187,16 @@ function Scan() {
   </div>);
 }
 
+/** Owner: require two-step sign-in for every account. */
+function TwoFaPolicy() {
+  const { data, reload } = useData(() => get('/me/2fa'), []);
+  if (!data) return null;
+  const set = async (on) => { try { await write('PUT', '/settings/require-2fa', { on }); reload(); } catch (x) { alert(x.message); } };
+  return (<div className="card"><div className="row between"><div><h2 style={{ margin: 0 }}>🔒 Two-step sign-in for all staff</h2>
+    <p className="small muted" style={{ margin: '4px 0 0' }}>{data.required ? 'Required: every account must use an authenticator app code at sign-in.' : 'Optional: each person can turn it on from the 🔓 next to their name.'}</p></div>
+    <button className={`btn ${data.required ? 'ghost' : ''}`} onClick={() => set(!data.required)}>{data.required ? 'Make optional' : 'Require for everyone'}</button></div></div>);
+}
+
 function Staff() {
   const { data, error, reload } = useData(() => get('/users'), []);
   const [f, setF] = useState({ name: '', phone: '', role: 'receptionist', password: '' }); const [err, setErr] = useState(null);
@@ -179,6 +205,7 @@ function Staff() {
   const [ed, setEd] = useState(null);
   const remove = async (u) => { if (!confirm(`Delete ${u.name}? They will no longer be able to sign in. Their past work stays in the history.`)) return; try { await write('DELETE', `/users/${u.id}`); reload(); } catch (x) { alert(x.message); } };
   return (<>
+    <TwoFaPolicy />
     <form className="card" onSubmit={add}><h1>Staff</h1><Err e={err || error} />
       <div className="grid">
         <Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
@@ -187,7 +214,7 @@ function Staff() {
         <Field label="Password (8+ characters)"><input value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} minLength={8} required /></Field>
       </div><button className="btn">Add staff</button>
     </form>
-    <div className="card scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Role</th><th>Status</th><th /></tr></thead><tbody>
+    <div className="card scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>2-step</th><th>Role</th><th>Status</th><th /></tr></thead><tbody>
       {(data || []).map((u) => (ed?.id === u.id ? <tr key={u.id}>
         <td><input value={ed.name} onChange={(e) => setEd({ ...ed, name: e.target.value })} /></td>
         <td><input value={ed.phone} onChange={(e) => setEd({ ...ed, phone: e.target.value })} inputMode="tel" /></td>
@@ -195,9 +222,11 @@ function Staff() {
         <td colSpan={2} className="row"><button className="btn sm" onClick={async () => { if (await change(u, { name: ed.name, phone: ed.phone, email: ed.email })) setEd(null); }}>Save</button>
           <button className="btn sm ghost" onClick={() => setEd(null)}>Cancel</button></td></tr>
         : <tr key={u.id}><td>{u.name}</td><td>{u.phone}</td><td className="small">{u.email ? <>{u.email} {u.email_verified ? '✔' : ''}</> : <span className="muted">not confirmed yet</span>}</td>
+        <td>{u.totp_enabled ? '🔒 on' : <span className="muted">off</span>}</td>
         <td><select value={u.role} onChange={(e) => change(u, { role: e.target.value })} style={{ width: 'auto' }}>{Object.entries(ROLE_NAME).map(([r, t]) => <option key={r} value={r}>{t}</option>)}</select></td><td>{u.active ? 'Active' : 'Disabled'}</td>
         <td className="row"><button className="btn sm ghost" onClick={() => change(u, { active: !u.active })}>{u.active ? 'Disable' : 'Enable'}</button>
           <button className="btn sm ghost" onClick={() => { const p = prompt(`New password for ${u.name} (8+ characters)`); if (p) change(u, { password: p }); }}>Reset password</button>
+          {!!u.totp_enabled && u.id !== me()?.id && <button className="btn sm ghost" onClick={() => confirm(`Reset two-step sign-in for ${u.name}? Use this if they lost their phone; they set it up again at next sign-in.`) && change(u, { reset_2fa: true })}>Reset 2-step</button>}
           <button className="btn sm ghost" onClick={() => setEd({ id: u.id, name: u.name, phone: u.phone, email: u.email })}>✏️ Edit</button>
           {u.id !== me()?.id && <button className="btn sm ghost" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={() => remove(u)}>🗑 Delete</button>}</td></tr>))}
     </tbody></table></div>
@@ -230,10 +259,12 @@ export default function App() {
     if (!authed) return;
     get('/me').then((x) => {
       const was = me(); setSession(token(), { ...was, ...x });
-      if (!!(x.email_required && !x.email_verified) !== !!(was?.email_required && !was?.email_verified)) window.location.reload(); // email settings changed since sign-in
+      const gateOf = (v) => `${!!(v?.email_required && !v?.email_verified)}${!!(v?.twofa_required && !v?.twofa_enabled)}`;
+      if (gateOf(x) !== gateOf(was)) window.location.reload(); // email / two-step settings changed since sign-in
     }).catch(() => {});
   }, [authed]);
   if (authed && u.email_required && !u.email_verified) return <Routes><Route path="/login" element={<Login />} /><Route path="*" element={<EmailGate />} /></Routes>;
+  if (authed && u.twofa_required && !u.twofa_enabled) return <Routes><Route path="/login" element={<Login />} /><Route path="*" element={<Security gate />} /></Routes>;
   return (<Routes>
     <Route path="/login" element={<Login />} />
     <Route path="/print/:id/:what" element={authed ? <Print /> : <Navigate to="/login" />} />
@@ -242,6 +273,7 @@ export default function App() {
       <Route path="/" element={<Navigate to="/home" replace />} />
       <Route path="/check-in" element={can('owner', 'receptionist') ? <CheckIn /> : <Navigate to="/home" />} />
       <Route path="/stock" element={<Stock />} />
+      <Route path="/security" element={<Security />} />
       <Route path="/jobs" element={<Jobs />} />
       <Route path="/jobs/:id" element={<Job />} />
       <Route path="/vehicles" element={<Vehicles />} />
