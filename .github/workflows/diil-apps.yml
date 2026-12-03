@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: 'npm', cache-dependency-path: diil-autos/desktop/package-lock.json }
+      - uses: actions/setup-python@v5   # node-gyp fallback needs distutils (Python ≤ 3.11)
+        with: { python-version: '3.11' }
       - name: Put the shop server (code + web app) inside the Windows app
         run: |
           (cd ../web && npm ci && npx vite build --outDir ../desktop/server/public)
