@@ -25,11 +25,18 @@ export default function OnlinePaymentsCard({ onToast }) {
   const load = () => api.get(base).then((r) => setP(r.data)).catch(() => setP(null));
   useEffect(() => { load(); }, [user.storeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Opens the "link a bank account" form, filled from the bank-transfer details when they match a Paystack bank.
   const startEdit = async () => {
     setError(''); setEditing(true); setResolvedName('');
-    if (!banks.length) {
-      try { setBanks((await api.get(`${base}/banks`)).data); } catch (err) { setError(err.response?.data?.error || t('common.errorGeneric')); }
+    let list = banks;
+    if (!list.length) {
+      try { list = (await api.get(`${base}/banks`)).data; setBanks(list); } catch (err) { setError(err.response?.data?.error || t('common.errorGeneric')); return; }
     }
+    const want = String(p?.transfer_bank_name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const match = want && list.find((b) => { const n = b.name.toLowerCase().replace(/[^a-z0-9]/g, ''); return n.includes(want) || want.includes(n); });
+    const acct = String(p?.transfer_account_number || '').replace(/\D/g, '');
+    if (match || acct) setForm({ bankCode: match?.code || '', accountNumber: acct });
+    setTimeout(() => document.getElementById('po-bank')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
 
   const check = async () => {
@@ -132,6 +139,10 @@ export default function OnlinePaymentsCard({ onToast }) {
         <div className="mt-1">
           <label className="flex"><input type="checkbox" checked={!!p.transfer_enabled} onChange={(e) => toggleTransfer(e.target.checked)} /> {t('paymentsCard.acceptTransfer')}</label>
           <label className="flex"><input type="checkbox" checked={!!p.online_payments_enabled} disabled={!p.connected} onChange={(e) => toggle('onlinePaymentsEnabled', e.target.checked)} /> {t('paymentsCard.acceptOnline')}</label>
+          {!p.connected && <div className="help-text" style={{ margin: '2px 0 8px 24px' }}>
+            {unavailable || t('paymentsCard.onlineNeedsLink')}
+            {!unavailable && !editing && <> <button type="button" className="btn small" onClick={startEdit}>{t('paymentsCard.linkAccount')}</button></>}
+          </div>}
           <label className="flex"><input type="checkbox" checked={p.pay_on_delivery_enabled !== false} onChange={(e) => toggle('payOnDeliveryEnabled', e.target.checked)} /> {t('paymentsCard.acceptOnDelivery')}</label>
         </div>
       )}
