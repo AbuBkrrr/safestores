@@ -9,6 +9,8 @@ const app = express();
 app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
 app.use(compression());
+// Shop ⇄ cloud sync (its own body limits, so before the normal JSON parser).
+app.use('/api/sync', rateLimit({ windowMs: 60 * 1000, max: 600, standardHeaders: true, legacyHeaders: false }), require('./sync').router);
 app.use(express.json({ limit: '2mb' }));
 app.use('/api/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/auth/2fa', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false }));

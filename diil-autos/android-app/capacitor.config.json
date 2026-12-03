@@ -3,14 +3,23 @@
   "appName": "DiiL Autos",
   "webDir": "www",
   "server": {
-    "url": "https://diilautos.com.ng/home",
+    "androidScheme": "https",
     "allowNavigation": [
-      "diilautos.com.ng"
-    ],
-    "androidScheme": "https"
+      "diilautos.com.ng",
+      "10.*",
+      "192.168.*",
+      "172.16.*",
+      "172.17.*",
+      "172.18.*",
+      "172.19.*",
+      "172.2*",
+      "172.30.*",
+      "172.31.*"
+    ]
   },
   "android": {
-    "backgroundColor": "#0b4fd6"
+    "backgroundColor": "#0b4fd6",
+    "allowMixedContent": false
   },
   "appendUserAgent": "DiiLAutosApp"
 }

@@ -13,7 +13,9 @@ export default function Security({ gate }) {
   const disable = (e) => { e.preventDefault(); run(async () => { await post('/me/2fa/disable', off); setSession(token(), { ...me(), twofa_enabled: false }); setOff({ password: '', code: '' }); reload(); }); };
   const newCodes = () => { const c = prompt('Enter the current 6-digit code from your app'); if (c) run(async () => setCodes((await post('/me/2fa/backup-codes', { code: c })).backup_codes)); };
 
+  const inApp = typeof window !== 'undefined' && window.Capacitor; // the DiiL Android app
   return (<div className="card" style={{ maxWidth: 620, margin: gate ? '30px auto' : undefined }}>
+    {inApp && !gate && <p className="small"><a href="https://localhost/index.html?choose=1">📡 Change server (online / shop Wi-Fi)</a></p>}
     <h1>🔒 Two-step sign-in</h1>
     {gate && <div className="warn">The owner requires two-step sign-in for every account. Turn it on to continue.</div>}
     <p className="muted">After your password, you also type a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or Authy). Someone who learns your password still cannot sign in.</p>

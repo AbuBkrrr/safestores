@@ -14,7 +14,8 @@ function nextSaleNumber() {
   const row = db.prepare("SELECT value FROM settings WHERE key = 'sale_seq'").get();
   const n = (row ? Number(row.value) : 0) + 1;
   db.prepare("INSERT INTO settings (key, value) VALUES ('sale_seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(n));
-  return `DS-${String(n).padStart(6, '0')}`;
+  const prefix = db.prepare("SELECT value FROM settings WHERE key = 'sale_prefix'").get()?.value || 'DS-';
+  return `${prefix}${String(n).padStart(6, '0')}`;
 }
 const money = (saleId) => {
   const s = db.prepare('SELECT total FROM sales WHERE id = ?').get(saleId);

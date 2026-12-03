@@ -62,7 +62,9 @@ function nextJobNumber() {
   const row = db.prepare("SELECT value FROM settings WHERE key = 'job_seq'").get();
   const n = (row ? Number(row.value) : 0) + 1;
   db.prepare("INSERT INTO settings (key, value) VALUES ('job_seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(n));
-  return `DA-${String(n).padStart(6, '0')}`;
+  // Once a shop server syncs with this cloud server, jobs made online are numbered DA-W… so the two never clash.
+  const prefix = db.prepare("SELECT value FROM settings WHERE key = 'job_prefix'").get()?.value || 'DA-';
+  return `${prefix}${String(n).padStart(6, '0')}`;
 }
 
 function audit(userId, action, entity, entityId, detail) {

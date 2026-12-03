@@ -18,7 +18,7 @@ r.get('/info', (req, res) => res.json({
 r.post('/track', (req, res) => {
   const number = String(req.body?.number || '').trim().toUpperCase().replace(/^(\d+)$/, (n) => `DA-${n.padStart(6, '0')}`);
   const code = String(req.body?.code || '').replace(/\D/g, '');
-  const j = /^DA-\d{6}$/.test(number) && code.length === 6 && db.prepare(`SELECT j.*, v.kind, v.make, v.model, v.year, v.plate, v.device_type FROM jobs j JOIN vehicles v ON v.id = j.vehicle_id
+  const j = /^DA-W?\d{6}$/.test(number) && code.length === 6 && db.prepare(`SELECT j.*, v.kind, v.make, v.model, v.year, v.plate, v.device_type FROM jobs j JOIN vehicles v ON v.id = j.vehicle_id
     WHERE j.number = ? AND j.release_code = ?`).get(number, code);
   if (!j) return res.status(404).json({ error: 'No job matches that number and release code. Check your job card.' });
   const t = db.prepare('SELECT COALESCE(SUM(qty*unit_price),0) AS t FROM job_items WHERE job_id = ?').get(j.id).t;
