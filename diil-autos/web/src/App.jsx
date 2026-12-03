@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Routes, Route, NavLink, Navigate, useNavigate, Link } from 'react-router-dom';
 import { get, write, post, me, token, setSession, onSync, queueCount, flush, money, when, vehicleName, download, ROLE_NAME } from './api.js';
-import { Chip, Err, Field, useData, QrScanner, EmailConfirm, PasswordInput } from './components/ui.jsx';
+import { Chip, Err, Field, useData, QrScanner, EmailConfirm, PasswordInput, QR } from './components/ui.jsx';
 import Home from './pages/Home.jsx';
 import Stock from './pages/Stock.jsx';
 import Security from './pages/Security.jsx';
@@ -114,7 +114,8 @@ function Login() {
   const [setup, setSetup] = useState(null); const [f, setF] = useState({ name: '', phone: '', password: '' }); const [err, setErr] = useState(null);
   const [step2, setStep2] = useState(null); const [code, setCode] = useState('');
   const done = (d) => { setSession(d.token, { ...d.user, email_required: !!d.email_required }); if (d.backup_left !== undefined && d.backup_left < 3) alert(`Only ${d.backup_left} backup code(s) left. Make new ones on the Security page.`); window.location.replace('/home'); }; // a full load so the whole app sees the new session
-  useEffect(() => { get('/setup').then((d) => setSetup(!!d.needsSetup)).catch(() => setSetup(false)); }, []);
+  const [syncing, setSyncing] = useState(false);
+  useEffect(() => { get('/setup').then((d) => { setSetup(!!d.needsSetup); setSyncing(!!d.syncing); }).catch(() => setSetup(false)); }, []);
   const submit = async (e) => {
     e.preventDefault(); setErr(null);
     try {
@@ -135,6 +136,7 @@ function Login() {
   return (<div className="center"><form className="card" onSubmit={submit}>
     <p className="brand-big">DiiL Autos</p>
     <p className="muted">{setup ? 'First time: create the owner account.' : 'Workshop sign in'}</p>
+    {syncing && <div className="warn">This shop server is copying everything from diilautos.com.ng for the first time. Keep the internet on for a minute, then sign in with your usual phone number and password.</div>}
     <Err e={err} />
     {setup && <Field label="Your name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>}
     <Field label="Phone number"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" required /></Field>
@@ -173,7 +175,7 @@ function Scan() {
   const nav = useNavigate(); const [code, setCode] = useState(''); const [err, setErr] = useState(null); const [cam, setCam] = useState(true); const [n, setN] = useState(0);
   const go = async (c) => {
     setErr(null);
-    const v = String(c || '').trim(); const m = v.match(/(DA-\d{6}(?:-[0-9A-F]{6})?)/i); // the QR may hold a link or the bare code
+    const v = String(c || '').trim(); const m = v.match(/(DA-W?\d{6}(?:-[0-9A-F]{6})?)/i); // the QR may hold a link or the bare code
     try { const t = await get(`/tags/${encodeURIComponent((m ? m[1] : v).toUpperCase())}`); nav(`/jobs/${t.job_id}`); } catch (x) { setErr(x); setN((k) => k + 1); }
   };
   return (<div className="card" style={{ maxWidth: 560 }}>
@@ -235,12 +237,36 @@ function Staff() {
   </>);
 }
 
+/** Owner: how this server runs (online / shop server), its shop-network address with a QR code, and sync. */
+function ShopNetwork() {
+  const { data: s, reload } = useData(() => get('/shop-status'), []);
+  const [busy, setBusy] = useState(false);
+  if (!s) return null;
+  const now = async () => { setBusy(true); try { await post('/shop-status/sync-now', {}); } catch { /* shown below */ } setBusy(false); reload(); };
+  return (<div className="card"><h1>📡 Shop network</h1>
+    {s.role === 'shop' ? <>
+      <p>This computer is the <b>shop server</b>: phones and computers on the shop Wi-Fi work through it even when the internet is down, and it keeps diilautos.com.ng up to date whenever the internet is on.</p>
+      <h3>Connect phones and computers</h3>
+      <p className="small muted">On the shop Wi-Fi, open this address (or scan it), or type it in the DiiL app's “Shop server” choice. The first time, the browser warns about the certificate: choose <b>Advanced → Proceed</b>. It is this shop computer's own certificate.</p>
+      <div className="row" style={{ gap: 18, alignItems: 'flex-start' }}>{s.lan.map((u) => <div key={u} style={{ textAlign: 'center' }}><QR text={`${u}/home`} size={150} /><div><code style={{ fontSize: 15 }}>{u}</code></div></div>)}
+        {!s.lan.length && <p className="warn">This computer is not on a network.</p>}</div>
+      <h3>Sync with diilautos.com.ng</h3>
+      <p>{s.last_error ? <span style={{ color: 'var(--red)' }}>⚠ Not synced: {s.last_error}. It keeps trying; work carries on here meanwhile.</span> : <>✔ Last synced <b>{when(s.last_ok)}</b>.</>}
+        {' '}{s.pending ? `${s.pending} change(s) waiting to go up.` : 'Nothing waiting.'}</p>
+      <button className="btn" disabled={busy} onClick={now}>{busy ? 'Syncing…' : '⟳ Sync now'}</button>
+      {s.errors?.length > 0 && <details style={{ marginTop: 8 }}><summary className="small muted">Records that could not be applied</summary>{s.errors.map((e) => <div key={e.id} className="small">{when(e.at)} · {e.tbl} {e.pk}: {e.error}</div>)}</details>}
+    </> : s.role === 'cloud' ? <p>This is the <b>online server</b>, and a shop server syncs with it. Jobs created online are numbered <b>DA-W…</b>, so they never clash with the shop's own numbers.</p>
+      : <p className="muted">To let the shop work with no internet, install the DiiL Autos Windows app on the shop computer and choose <b>Shop server</b>. It needs the sync key: set <code>SYNC_KEY</code> (a long random text) in this server's <code>.env</code> and give it to whoever sets up the shop computer.</p>}
+  </div>);
+}
+
 function Backups() {
   const { data, error, reload } = useData(() => get('/backups'), []);
   const audit = useData(() => get('/audit'), []);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
   const run = async () => { setBusy(true); try { const r = await write('POST', '/backups'); setMsg(`Backup ${r.name} done (${r.files_copied} new files copied).`); reload(); } catch (x) { setMsg(x.message); } finally { setBusy(false); } };
   return (<>
+    <ShopNetwork />
     <div className="card"><h1>Backups</h1>
       <p className="muted">The server makes a backup every day by itself: the whole database plus every photo and ECU/key file, kept for 30 days in <code>{data?.dir}</code>. Download one now and then to keep a copy off the server.</p>
       {msg && <div className="ok">{msg}</div>}<Err e={error} />

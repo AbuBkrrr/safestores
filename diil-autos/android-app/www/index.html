@@ -1,3 +1,47 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DiiL Autos</title></head>
-<body style="font-family:sans-serif;background:#0b4fd6;color:#fff;display:grid;place-items:center;height:100vh;margin:0;text-align:center">
-<div><h1>DiiL Autos</h1><p>Connect to the internet to open the workshop app.</p><button onclick="location.href='https://diilautos.com.ng/home'" style="padding:12px 20px;border:0;border-radius:10px;font-size:16px">Try again</button></div></body></html>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DiiL Autos</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#0b4fd6;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center}
+.box{background:#fff;color:#0f172a;border-radius:18px;padding:22px;width:min(420px,92vw)} h1{margin:0 0 4px;color:#0b4fd6}
+.opt{display:block;width:100%;text-align:left;border:2px solid #e2e8f0;background:#fff;border-radius:14px;padding:14px;margin:10px 0;font:inherit;cursor:pointer}
+.opt b{font-size:16px} .opt span{display:block;color:#64748b;font-size:13px;margin-top:2px}
+input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;margin-top:6px}
+.go{background:#0b4fd6;color:#fff;border:0;border-radius:10px;padding:12px;width:100%;font:700 15px inherit;margin-top:10px}
+.msg{font-size:14px;margin-top:10px;color:#b91c1c} .muted{color:#64748b;font-size:13px}
+</style></head><body><div class="box" id="box">Opening DiiL Autos…</div>
+<script>
+// Where this phone works: online (diilautos.com.ng) or the shop server over the shop Wi-Fi.
+var ONLINE = 'https://diilautos.com.ng/home';
+var box = document.getElementById('box');
+var get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+var set = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
+function reach(url, ms) {
+  return new Promise(function (ok) {
+    var done = false; var t = setTimeout(function () { if (!done) { done = true; ok(false); } }, ms);
+    fetch(url.replace(/\/+$/, '') + '/health', { cache: 'no-store', mode: 'no-cors' }).then(function () { if (!done) { done = true; clearTimeout(t); ok(true); } }).catch(function () { if (!done) { done = true; clearTimeout(t); ok(false); } });
+  });
+}
+function choose(msg) {
+  var shop = get('diil_shop') || '';
+  box.innerHTML = '<h1>DiiL Autos</h1><div class="muted">How should this phone connect?</div>'
+    + (msg ? '<div class="msg">' + msg + '</div>' : '')
+    + '<button class="opt" id="on"><b>🌐 Online</b><span>diilautos.com.ng · needs the internet</span></button>'
+    + '<div class="opt" style="cursor:default"><b>🏠 Shop server (shop Wi-Fi)</b><span>Works with no internet. Address is on the shop computer: Backups → Shop network.</span>'
+    + '<input id="addr" placeholder="192.168.1.20" value="' + shop.replace(/^https?:\/\//, '').replace(/:4443$/, '') + '"><button class="go" id="sh">Use the shop server</button></div>';
+  document.getElementById('on').onclick = function () { set('diil_mode', 'online'); location.href = ONLINE; };
+  document.getElementById('sh').onclick = function () {
+    var a = document.getElementById('addr').value.trim(); if (!a) return;
+    if (!/^https?:\/\//.test(a)) a = 'https://' + a; if (!/:\d+$/.test(a.replace(/^https?:\/\//, ''))) a += ':4443';
+    box.innerHTML = 'Connecting to the shop server…';
+    reach(a, 6000).then(function (ok) { if (!ok) return choose('Could not reach the shop server at ' + a + '. Is this phone on the shop Wi-Fi?'); set('diil_shop', a); set('diil_mode', 'shop'); location.href = a + '/home'; });
+  };
+}
+(function () {
+  if (/[?&]choose=1/.test(location.search)) return choose();
+  var mode = get('diil_mode'); var shop = get('diil_shop');
+  if (mode === 'shop' && shop) {
+    // On the shop Wi-Fi: the shop server. Elsewhere: online.
+    reach(shop, 3000).then(function (ok) { location.href = ok ? shop + '/home' : ONLINE; });
+  } else if (mode === 'online') location.href = ONLINE;
+  else choose();
+})();
+</script></body></html>

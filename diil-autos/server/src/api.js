@@ -23,8 +23,11 @@ const userView = (u) => ({ id: u.id, name: u.name, role: u.role, email: u.email 
 const emailRequired = () => mail.enabled() && process.env.REQUIRE_STAFF_EMAIL !== '0';
 
 // ---------------------------------------------------------------- setup / login
-r.get('/setup', (req, res) => res.json({ needsSetup: !db.prepare('SELECT 1 FROM users LIMIT 1').get(), email: mail.enabled() }));
+// A new shop server gets its staff from diilautos.com.ng on the first sync: no separate owner set-up there.
+const firstSyncPending = () => !!process.env.SYNC_UPSTREAM && !db.prepare("SELECT 1 FROM settings WHERE key = 'sync_pulled'").get();
+r.get('/setup', (req, res) => res.json({ needsSetup: !firstSyncPending() && !db.prepare('SELECT 1 FROM users LIMIT 1').get(), syncing: firstSyncPending(), email: mail.enabled() }));
 r.post('/setup', wrap((req, res) => {
+  if (firstSyncPending()) return res.status(409).json({ error: 'This shop server is still copying the staff from diilautos.com.ng. Check the internet, then sign in with your usual details.' });
   if (db.prepare('SELECT 1 FROM users LIMIT 1').get()) return res.status(409).json({ error: 'Already set up' });
   const { name, phone, password } = req.body || {};
   if (!S(name) || !S(phone) || String(password || '').length < 8) return res.status(400).json({ error: 'Name, phone and a password of at least 8 characters are needed' });
@@ -531,6 +534,14 @@ r.get('/search', (req, res) => {
     customers: isTech(req) ? [] : db.prepare('SELECT id, name, phone FROM customers WHERE name LIKE ? OR phone LIKE ? LIMIT 20').all(like(q), like(q)),
   });
 });
+// Shop network & sync status (owner): this computer's network addresses, last sync, waiting changes.
+r.get('/shop-status', allow('owner'), (req, res) => {
+  const os = require('os');
+  const lan = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+  const sync = require('./sync').status();
+  res.json({ ...sync, lan: sync.role === 'shop' ? lan.map((ip) => `https://${ip}:${process.env.LAN_HTTPS_PORT || 4443}`) : [] });
+});
+r.post('/shop-status/sync-now', allow('owner'), wrap(async (req, res) => res.json(await require('./sync').syncOnce())));
 r.get('/audit', allow('owner'), (req, res) => res.json(db.prepare('SELECT a.*, u.name AS user_name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 500').all()));
 
 // ---------------------------------------------------------------- backups & export
