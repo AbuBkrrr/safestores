@@ -41,7 +41,8 @@ export default function Job() {
           {(front || store) && <Link className="btn sm ghost" to={`/print/${j.id}/labels`}>🏷️ Print tags</Link>}
           {front && <Link className="btn sm ghost" to={`/print/${j.id}/slip`}>🧾 Job card / slip</Link>}
           {front && <Link className="btn sm ghost" to={`/print/${j.id}/invoice`}>Invoice</Link>}
-          {cash && j.paid > 0 && <Link className="btn sm" to={`/print/${j.id}/receipt`}>🧾 Print receipt</Link>}
+          {front && <Share j={j} act={act} />}
+                {cash && j.paid > 0 && <Link className="btn sm" to={`/print/${j.id}/receipt`}>🧾 Print receipt</Link>}
         </div></div>
       <div className="grid" style={{ marginTop: 10 }}>
         <div><b><Link to={`/vehicles/${j.vehicle_id}`}>{vehicleName(j)}</Link></b><div className="muted small">{[j.plate, j.vin && `VIN ${j.vin}`, j.color].filter(Boolean).join(' · ')}</div></div>
@@ -61,7 +62,6 @@ export default function Job() {
 
     <Handovers jobId={j.id} onChange={reload} />
     <Custody j={j} staff={staff.data || []} act={act} u={u} />
-    {front && <Share j={j} act={act} />}
     {is('cashier', 'receptionist') && j.status === 'ready' && <VerifyCard j={j} />}
     <div className="grid">
       {(front || store) && <Assign j={j} staff={staff.data || []} act={act} />}
@@ -312,15 +312,19 @@ function Share({ j, act }) {
     j.status === 'ready' && '✅ Ready for pickup.', j.status === 'released' && 'Thank you for choosing DiiL Autos.',
   ].filter((x) => x !== false && x != null).join('\n');
   const email = async (what) => { setBusy(true); await act(() => post(`/jobs/${j.id}/email`, { what }), `Emailed to ${j.customer_email}.`); setBusy(false); };
-  return (<div className="card noprint"><h2>📤 Share with the customer</h2>
-    <div className="row">
+  const [open, setOpen] = useState(false);
+  return (<span style={{ position: 'relative' }}>
+    <button type="button" className="btn sm green" onClick={() => setOpen(!open)}>📤 Share with customer ▾</button>
+    {open && <div className="card noprint" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 20, width: 'min(320px, 90vw)', boxShadow: '0 12px 30px rgba(0,0,0,.18)', margin: 0 }}>
+    <div style={{ display: 'grid', gap: 8 }}>
       <a className="btn green" href={`https://wa.me/${phone}?text=${encodeURIComponent(lines)}`} target="_blank" rel="noreferrer">WhatsApp {ready ? 'invoice' : 'job card'}</a>
       <button className="btn" disabled={busy || !j.customer_email_verified} onClick={() => email(ready ? 'invoice' : 'card')}>✉ Email {ready ? 'invoice' : 'job card'}</button>
       {j.items.length > 0 && !ready && <button className="btn ghost" disabled={busy || !j.customer_email_verified} onClick={() => email('quote')}>✉ Email quote</button>}
       <Link className="btn ghost" to={`/print/${j.id}/${ready ? 'invoice' : 'slip'}`}>🖨 Print</Link>
     </div>
-    {!j.customer_email_verified && <p className="small muted">Email works once the customer’s email is confirmed (on the customer’s page).</p>}
-  </div>);
+    {!j.customer_email_verified && <p className="small muted" style={{ margin: '8px 0 0' }}>Email works once the customer’s email is confirmed (on the customer’s page).</p>}
+    </div>}
+  </span>);
 }
 
 /** Take a part from the store for this job: stock goes down and it is added to the bill. */
