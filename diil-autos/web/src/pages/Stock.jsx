@@ -12,12 +12,13 @@ export default function Stock() {
   const tab = manage ? (sp.get('tab') || 'items') : 'items';
   return (<>
     <h1>{manage ? 'Store' : 'Parts in the store'}</h1>
-    {manage && <div className="tabs">{[['items', '📦 Stock'], ['customer', '🚗 Customer items'], ['receive', '🧾 Receive stock'], ['deliveries', 'Deliveries']].map(([k, t]) =>
+    {manage && <div className="tabs">{[['items', '📦 Stock'], ['customer', '🚗 Customer items'], ['receive', '🧾 Receive stock'], ['deliveries', 'Deliveries'], ['history', '🕘 History']].map(([k, t]) =>
       <button key={k} className={tab === k ? 'on' : ''} onClick={() => setSp({ tab: k })}>{t}</button>)}</div>}
     {tab === 'items' && <Items manage={manage} />}
     {tab === 'receive' && <Receive onDone={() => setSp({ tab: 'deliveries' })} />}
     {tab === 'deliveries' && <Deliveries />}
     {tab === 'customer' && <CustomerItems />}
+    {tab === 'history' && <StoreHistory />}
   </>);
 }
 
@@ -172,4 +173,34 @@ function CustomerItems() {
           <td className="small">{when(j.in_store_since)}<div className="muted">{j.held_by}</div></td></tr>)}
       </tbody></table> : <p className="muted">Nothing in the store right now.</p>}</div>
   </>);
+}
+
+const PLACE = { reception: 'Reception', store: 'Store', workshop: 'Workshop', customer: 'Customer' };
+/** Everything that came into and went out of the store: when, what, from / to, who handed it and who received it. */
+function StoreHistory() {
+  const today = new Date().toISOString().slice(0, 10);
+  const [f, setF] = useState({ type: 'all', from: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10), to: today });
+  const { data, error } = useData(() => get(`/store/history?type=${f.type}&from=${f.from}&to=${f.to}`), [f.type, f.from, f.to]);
+  const rows = data || [];
+  return (<div className="card scroll">
+    <div className="row" style={{ marginBottom: 10 }}>
+      <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} style={{ width: 210 }}>
+        <option value="all">Everything</option><option value="customer">Customer cars & devices</option><option value="stock">Parts & stock</option></select>
+      <label className="row small" style={{ margin: 0 }}>From <input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} style={{ width: 160 }} /></label>
+      <label className="row small" style={{ margin: 0 }}>To <input type="date" value={f.to} max={today} onChange={(e) => setF({ ...f, to: e.target.value })} style={{ width: 160 }} /></label>
+      <span className="small muted">{rows.filter((r) => r.dir === 'in').length} in · {rows.filter((r) => r.dir === 'out').length} out</span>
+    </div>
+    <Err e={error} />
+    <table><thead><tr><th>When</th><th /><th>What</th><th>From → To</th><th>Handed by</th><th>Received / taken by</th><th>Note</th></tr></thead><tbody>
+      {rows.map((r, i) => <tr key={i}>
+        <td className="small">{when(r.at)}</td>
+        <td><span className="pill" style={r.dir === 'in' ? { background: '#dcfce7', color: '#14532d' } : { background: '#fee2e2', color: '#7f1d1d' }}>{r.dir === 'in' ? '⬇ IN' : '⬆ OUT'}</span></td>
+        <td>{r.type === 'customer' ? '🚗 ' : '🔩 '}{r.what}{r.ref && <div className="small">{r.job_id ? <Link to={`/jobs/${r.job_id}`}>{r.ref}</Link> : r.ref}</div>}</td>
+        <td className="small">{PLACE[r.from] || r.from} → {PLACE[r.to] || r.to}</td>
+        <td>{r.given_by || <span className="muted">—</span>}</td>
+        <td>{r.received_by || <span className="muted">—</span>}</td>
+        <td className="small muted">{r.note}</td></tr>)}
+      {!rows.length && <tr><td colSpan={7} className="muted">Nothing in or out in these dates.</td></tr>}
+    </tbody></table>
+  </div>);
 }

@@ -96,3 +96,29 @@ test('only the receiving role accepts a hand-over; history is the owner’s; the
   const items = (await api.get(`/api/jobs/${j.id}`).set(T)).body.items;
   assert.deepEqual(items.map((i) => [i.description, i.unit_price]), [['Fuse box', undefined], ['Fitting', 4000]]);
 });
+
+test('store history: customer items and stock in / out, with who and when', async () => {
+  const api = request(app);
+  const tok = (role) => ({ Authorization: `Bearer ${require('../src/secure').sign(db.prepare('SELECT id, role, name FROM users WHERE role = ?').get(role))}` });
+  const R = tok('receptionist'); const K = tok('storekeeper'); const T = tok('technician');
+  const j = (await api.post('/api/jobs').set(R).send({ customer: { name: 'Bello', phone: '0811' }, vehicle: { make: 'Lexus', plate: 'KN-77' } })).body;
+  await api.post(`/api/handovers/${(await api.get('/api/handovers').set(K)).body.incoming.find((x) => x.job_id === j.id).id}/accept`).set(K);
+  await api.post(`/api/jobs/${j.id}/handover`).set(K).send({ to_place: 'workshop' });
+  await api.post(`/api/handovers/${(await api.get('/api/handovers').set(T)).body.incoming.find((x) => x.job_id === j.id).id}/accept`).set(T);
+  const h = (await api.get('/api/store/history?type=customer').set(K)).body.filter((x) => x.job_id === j.id);
+  assert.deepEqual(h.map((x) => [x.dir, x.given_by, x.received_by]), [['out', 'storekeeper', 'technician'], ['in', 'receptionist', 'storekeeper']]);
+  const stock = (await api.get('/api/store/history?type=stock').set(K)).body;
+  assert.ok(stock.some((x) => x.dir === 'out' && /Car battery/.test(x.what)));
+  assert.equal((await api.get('/api/store/history').set(R)).status, 403);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal((await api.get(`/api/store/history?from=2000-01-01&to=2000-01-02`).set(K)).body.length, 0);
+  assert.ok((await api.get(`/api/store/history?from=${today}&to=${today}`).set(K)).body.length > 0);
+});
+
+test('only the owner deletes', async () => {
+  const api = request(app);
+  const tok = (role) => ({ Authorization: `Bearer ${require('../src/secure').sign(db.prepare('SELECT id, role, name FROM users WHERE role = ?').get(role))}` });
+  const it = db.prepare('SELECT id FROM job_items LIMIT 1').get();
+  for (const role of ['receptionist', 'technician', 'storekeeper']) assert.equal((await api.delete(`/api/items/${it.id}`).set(tok(role))).status, 403, role);
+  assert.equal((await api.delete(`/api/items/${it.id}`).set(tok('owner'))).status, 200);
+});
