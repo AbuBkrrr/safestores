@@ -46,6 +46,11 @@ addCol('users', 'deleted_at', 'TEXT'); // removed staff keep their history (who 
 db.exec(`CREATE INDEX IF NOT EXISTS idx_attachments_vehicle ON attachments(vehicle_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_attachments_job ON attachments(job_id);
   CREATE INDEX IF NOT EXISTS idx_jobs_custody ON jobs(custody, status);`);
+// Store history: fill the move log once from hand-overs accepted before it existed.
+if (!db.prepare('SELECT 1 FROM custody_log LIMIT 1').get()) {
+  db.exec(`INSERT INTO custody_log (id, job_id, from_place, to_place, given_by, received_by, note, at)
+    SELECT id, job_id, from_place, to_place, from_user_id, accepted_by, note, accepted_at FROM handovers WHERE status = 'accepted' AND accepted_at IS NOT NULL`);
+}
 if (db.pragma('foreign_key_check').length) console.warn('Database: some records point at missing records', db.pragma('foreign_key_check').slice(0, 5));
 
 const uuid = () => crypto.randomUUID();

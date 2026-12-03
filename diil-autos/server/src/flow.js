@@ -45,6 +45,7 @@ r.post('/handovers/:id/accept', wrap((req, res) => {
   db.transaction(() => {
     db.prepare("UPDATE handovers SET status = 'accepted', accepted_by = ?, accepted_at = ? WHERE id = ?").run(req.user.id, now(), h.id);
     db.prepare('UPDATE jobs SET custody = ?, custody_user_id = ?, updated_at = ? WHERE id = ?').run(h.to_place, req.user.id, now(), j.id);
+    db.prepare('INSERT INTO custody_log (id, job_id, from_place, to_place, given_by, received_by, note) VALUES (?,?,?,?,?,?,?)').run(uuid(), j.id, h.from_place, h.to_place, h.from_user_id, req.user.id, h.note);
     if (h.to_place === 'workshop' && !j.technician_id && req.user.role === 'technician') db.prepare('UPDATE jobs SET technician_id = ? WHERE id = ?').run(req.user.id, j.id);
     event(j.id, 'handover', `${PLACE_NAME[h.from_place] || h.from_place} → ${PLACE_NAME[h.to_place]}: received by ${req.user.name}`, req.user.id);
   })();
@@ -120,6 +121,40 @@ r.get('/store/customer-items', allow('owner', 'storekeeper'), (req, res) => {
     FROM handovers h JOIN jobs j ON j.id = h.job_id JOIN vehicles v ON v.id = j.vehicle_id LEFT JOIN users f ON f.id = h.from_user_id
     WHERE h.status = 'pending' AND h.to_place = 'store' ORDER BY h.created_at`).all();
   res.json({ in_store: jobs.map((j) => ({ ...j, tags: tagsOf.all(j.id) })), coming });
+});
+
+// Store history: customer cars / devices in and out of the store, and parts / stock in and out, with who and when.
+r.get('/store/history', allow('owner', 'storekeeper'), (req, res) => {
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : '0000';
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '') ? `${req.query.to}T99` : '9999';
+  const type = String(req.query.type || 'all');
+  const rows = [];
+  if (type !== 'stock') {
+    for (const x of db.prepare(`SELECT l.*, j.id AS job_id, j.number, v.kind, v.make, v.model, v.plate, v.device_type, g.name AS given_name, rc.name AS received_name
+      FROM custody_log l JOIN jobs j ON j.id = l.job_id JOIN vehicles v ON v.id = j.vehicle_id LEFT JOIN users g ON g.id = l.given_by LEFT JOIN users rc ON rc.id = l.received_by
+      WHERE (l.from_place = 'store' OR l.to_place = 'store') AND l.at >= ? AND l.at <= ? ORDER BY l.at DESC LIMIT 500`).all(from, to)) {
+      const tags = db.prepare('SELECT label FROM tags WHERE job_id = ?').all(x.job_id).map((t) => t.label);
+      const what = x.kind === 'device' ? (x.device_type || 'Device') : [x.make, x.model].filter(Boolean).join(' ') || 'Car';
+      rows.push({ at: x.at, dir: x.to_place === 'store' ? 'in' : 'out', type: 'customer', job_id: x.job_id, ref: x.number,
+        what: `${what}${x.plate ? ` ${x.plate}` : ''}${tags.length ? ` (${tags.join(', ')})` : ''}`,
+        from: x.from_place, to: x.to_place, given_by: x.given_name, received_by: x.received_name || (x.to_place === 'customer' ? 'Customer' : null), note: x.note });
+    }
+  }
+  if (type !== 'customer') {
+    for (const m of db.prepare(`SELECT m.*, s.name, s.unit, u.name AS user_name, u.role AS user_role, r.supplier, r.invoice_no, j.number AS job_number, j.id AS job_id
+      FROM stock_moves m JOIN stock_items s ON s.id = m.item_id LEFT JOIN users u ON u.id = m.user_id LEFT JOIN stock_receipts r ON r.id = m.receipt_id LEFT JOIN jobs j ON j.id = m.job_id
+      WHERE m.created_at >= ? AND m.created_at <= ? ORDER BY m.created_at DESC LIMIT 500`).all(from, to)) {
+      rows.push({ at: m.created_at, dir: m.qty >= 0 ? 'in' : 'out', type: 'stock', job_id: m.job_id, ref: m.job_number || m.invoice_no || null,
+        what: `${Math.abs(m.qty)} ${m.unit} ${m.name}`,
+        from: m.kind === 'received' ? (m.supplier || 'Supplier') : m.kind === 'adjust' ? (m.qty >= 0 ? 'Stock count' : 'Store') : 'Store',
+        to: m.kind === 'used' ? (m.job_number ? `Job ${m.job_number}` : (m.note || 'Sold')) : m.kind === 'adjust' ? (m.qty >= 0 ? 'Store' : 'Stock count') : 'Store',
+        // In: who brought it (supplier) and who received it. Out: a technician taking it is "taken by"; anyone else "handed" it out.
+        given_by: m.qty >= 0 ? (m.kind === 'received' ? (m.supplier || 'Supplier') : null) : (m.user_role === 'technician' ? null : m.user_name),
+        received_by: m.qty >= 0 ? m.user_name : (m.user_role === 'technician' ? m.user_name : (m.kind === 'used' && !m.job_number ? 'Customer' : null)), note: m.kind === 'adjust' ? m.note : m.invoice_no ? `Invoice ${m.invoice_no}` : m.note });
+    }
+  }
+  rows.sort((a, b) => (a.at < b.at ? 1 : -1));
+  res.json(rows.slice(0, 800));
 });
 
 // Enquiries from the public page.

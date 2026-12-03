@@ -358,10 +358,9 @@ r.post('/jobs/:id/items', allow('owner', 'receptionist', 'technician', 'cashier'
   touch(req.params.id);
   res.status(201).json({ id, ...total(req.params.id) });
 }));
-r.delete('/items/:id', allow('owner', 'receptionist', 'cashier', 'technician'), (req, res) => {
+r.delete('/items/:id', allow('owner'), (req, res) => { // only the owner deletes anything
   const it = db.prepare('SELECT job_id, kind FROM job_items WHERE id = ?').get(req.params.id);
   if (!it) return res.status(404).json({ error: 'Not found' });
-  if (req.user.role === 'technician' && it.kind !== 'labour') return res.status(403).json({ error: 'Technicians remove labour lines only' });
   db.prepare('DELETE FROM job_items WHERE id = ?').run(req.params.id); touch(it.job_id);
   res.json(total(it.job_id));
 });
@@ -390,6 +389,7 @@ r.post('/jobs/:id/release', allow('owner', 'receptionist', 'cashier', 'storekeep
   const t = total(j.id);
   if (t.balance > 0.009 && !(req.user.role === 'owner' && b.allow_unpaid)) return res.status(400).json({ error: `There is an unpaid balance of ${t.balance.toLocaleString()}`, balance: t.balance });
   db.prepare("UPDATE jobs SET status = ?, released_at = ?, released_to = ?, custody = 'customer', custody_user_id = ?, updated_at = ? WHERE id = ?").run('released', now(), S(b.released_to, 120) || 'customer', req.user.id, now(), j.id);
+  db.prepare('INSERT INTO custody_log (id, job_id, from_place, to_place, given_by, note) VALUES (?,?,?,?,?,?)').run(uuid(), j.id, j.custody, 'customer', req.user.id, `Collected by ${S(b.released_to, 120) || 'the customer'}`);
   db.prepare("UPDATE handovers SET status = 'cancelled' WHERE job_id = ? AND status = 'pending'").run(j.id);
   event(j.id, 'released', `Handed to ${S(b.released_to, 120) || 'customer'}${t.balance > 0.009 ? ` with ${t.balance} unpaid (owner)` : ''}`, req.user.id);
   emailCustomer(j.id, 'invoice');

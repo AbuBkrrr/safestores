@@ -323,3 +323,16 @@ CREATE TABLE IF NOT EXISTS sale_payments (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_sales_customer ON sales(customer_id, created_at);
+
+-- Every move of a customer's car / device between places (who gave it, who received it, when).
+CREATE TABLE IF NOT EXISTS custody_log (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  from_place TEXT NOT NULL,
+  to_place TEXT NOT NULL,                    -- reception, store, workshop or customer
+  given_by TEXT REFERENCES users(id),
+  received_by TEXT REFERENCES users(id),
+  note TEXT,
+  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_custody_log_at ON custody_log(at);

@@ -69,7 +69,7 @@ export default function Job() {
     </div>
 
     {u.role === 'technician' && <Labour j={j} act={act} closed={closed} />}
-    {u.role !== 'technician' && <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={front || cash} />}
+    {u.role !== 'technician' && <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={u.role === 'owner'} />}
     {(tech || store) && !closed && <Parts j={j} act={act} prices={u.role !== 'technician'} />}
     {tech && <DeviceFiles j={j} act={act} tech={tech} />}
     {tech && <Ecu j={j} act={act} tech={tech} />}
@@ -367,7 +367,7 @@ function Labour({ j, act, closed }) {
     <p className="small muted">Price your labour here; parts you take from the store (and any added by reception) are on the quote too. When ready, press “Send quote to the customer”: they get an email with everything on it and an Approve button.</p>
     {j.items.length > 0 && <table><tbody>{j.items.map((i) => <tr key={i.id}><td>{i.description} <span className="muted small">{i.kind}{i.qty !== 1 ? ` × ${i.qty}` : ''}</span></td>
       <td>{i.kind === 'labour' ? money(i.qty * i.unit_price) : <span className="muted small">store price</span>}</td>
-      <td>{i.kind === 'labour' && !closed && !j.approved_at && <button className="btn sm ghost" onClick={() => act(() => write('DELETE', `/items/${i.id}`))}>✕</button>}</td></tr>)}
+      <td /></tr>)}
       <tr><td><b>Your labour</b></td><td><b>{money(sum)}</b></td><td /></tr></tbody></table>}
     {j.approved_at && <p className="ok">✅ Customer approved {when(j.approved_at)} ({j.approved_by}). Start work.</p>}
     {!closed && !j.approved_at && <form className="row" onSubmit={add} style={{ marginTop: 8 }}>
