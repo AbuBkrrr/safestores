@@ -27,8 +27,17 @@ export default function Job() {
   const [err, setErr] = useState(null); const [msg, setMsg] = useState(sp.get('new') ? 'Job card created. Print the tags, share the job card with the customer, and hand it to the store manager.' : null);
   const act = async (fn, okMsg) => { setErr(null); try { const r = await fn(); setMsg(r?.queued ? 'Saved on this device; it will be sent when the internet is back.' : okMsg || null); reload(); } catch (x) { setErr(x); } };
 
+  const [tab, setTab] = useState(() => (window.location.hash === '#pay' || u.role === 'cashier' ? 'bill' : 'overview'));
   if (error) return <Err e={error} />;
   if (!j) return <p className="muted">Loading…</p>;
+  const TABS = [
+    { k: 'overview', t: '📍 Overview', show: true },
+    { k: 'bill', t: u.role === 'technician' ? '🧰 Quote' : '💳 Quote & payment', show: true, n: j.balance > 0.009 && cash ? '!' : null },
+    { k: 'work', t: '💾 Device data, ECU & keys', show: tech, n: (j.ecu.length + j.keys.length + j.files.filter((f) => f.kind === 'device_file').length) || null },
+    { k: 'files', t: '📷 Photos & files', show: u.role !== 'cashier', n: j.files.filter((f) => f.kind !== 'device_file').length || null },
+    { k: 'tags', t: '🏷️ Tags', show: front || store, n: j.tags.length || null },
+    { k: 'notes', t: u.role === 'owner' ? '🕘 History' : '📝 Notes', show: true, n: j.events.length || null },
+  ];
   const closed = ['released', 'cancelled'].includes(j.status);
   const wa = String(j.customer_phone || '').replace(/\D/g, '').replace(/^0/, '234');
 
@@ -61,23 +70,26 @@ export default function Job() {
     </div>
 
     <Handovers jobId={j.id} onChange={reload} />
-    <Custody j={j} staff={staff.data || []} act={act} u={u} />
-    {is('cashier', 'receptionist') && j.status === 'ready' && <VerifyCard j={j} />}
-    <div className="grid">
-      {(front || store) && <Assign j={j} staff={staff.data || []} act={act} />}
-      {u.role !== 'cashier' && <div className="card"><h2>Diagnosis / faults confirmed</h2><Diagnosis j={j} act={act} disabled={!tech} /></div>}
-    </div>
-
-    {u.role === 'technician' && <Labour j={j} act={act} closed={closed} />}
-    {u.role !== 'technician' && <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={u.role === 'owner'} />}
-    {(tech || store) && !closed && <Parts j={j} act={act} prices={u.role !== 'technician'} />}
-    {tech && <DeviceFiles j={j} act={act} tech={tech} />}
-    {tech && <Ecu j={j} act={act} tech={tech} />}
-    {tech && <Keys j={j} act={act} tech={tech} />}
-    {u.role !== 'cashier' && <Files j={j} act={act} tech={tech} />}
-    {(front || store) && <Tags j={j} act={act} />}
-    {(cash || is('storekeeper')) && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
-    <Timeline j={j} act={act} owner={u.role === 'owner'} />
+    {/* One section at a time, so the page stays tidy. */}
+    <div className="tabs job-tabs noprint">{TABS.filter((x) => x.show).map((x) => <button key={x.k} className={tab === x.k ? 'on' : ''} onClick={() => setTab(x.k)}>{x.t}{x.n ? <span className="tab-n">{x.n}</span> : null}</button>)}</div>
+    {tab === 'overview' && <>
+      <Custody j={j} staff={staff.data || []} act={act} u={u} />
+      {is('cashier', 'receptionist') && j.status === 'ready' && <VerifyCard j={j} />}
+      <div className="grid">
+        {(front || store) && <Assign j={j} staff={staff.data || []} act={act} />}
+        {u.role !== 'cashier' && <div className="card"><h2>Diagnosis / faults confirmed</h2><Diagnosis j={j} act={act} disabled={!tech} /></div>}
+      </div>
+    </>}
+    {tab === 'bill' && <>
+      {u.role === 'technician' && <Labour j={j} act={act} closed={closed} />}
+      {u.role !== 'technician' && <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={u.role === 'owner'} />}
+      {(tech || store) && !closed && <Parts j={j} act={act} prices={u.role !== 'technician'} />}
+      {(cash || is('storekeeper')) && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
+    </>}
+    {tab === 'work' && <><DeviceFiles j={j} act={act} tech={tech} /><Ecu j={j} act={act} tech={tech} /><Keys j={j} act={act} tech={tech} /></>}
+    {tab === 'files' && <Files j={j} act={act} tech={tech} />}
+    {tab === 'tags' && <Tags j={j} act={act} />}
+    {tab === 'notes' && <Timeline j={j} act={act} owner={u.role === 'owner'} />}
   </>);
 }
 

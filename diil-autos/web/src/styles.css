@@ -72,3 +72,8 @@ a.stat:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(11, 79, 
 .bell-list a.unread { background: var(--blue-soft); }
 .handover { border: 2px solid #f59e0b; background: #fffbeb; }
 .place { display: inline-block; padding: 4px 10px; border-radius: 999px; background: var(--blue-soft); color: var(--blue-dark); font-weight: 700; }
+
+.job-tabs { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; margin: 4px 0 10px; }
+.job-tabs button { font-size: 14px; padding: 8px 14px; }
+.tab-n { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--blue-soft); color: var(--blue-dark); font-size: 11px; }
+.job-tabs button.on .tab-n { background: rgba(255,255,255,.25); color: #fff; }
