@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    # windows-2022: Visual Studio 2022, which the native-module build tools recognise (better-sqlite3 for Electron).
+    runs-on: windows-2022
     defaults: { run: { working-directory: diil-autos/desktop, shell: bash } }
     env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
     steps:
