@@ -146,7 +146,7 @@ test('technicians see the car, not the customer or the money', async () => {
   const job = db.prepare('SELECT id FROM jobs LIMIT 1').get();
   const j = (await api.get(`/api/jobs/${job.id}`).set(T)).body;
   for (const k of ['customer_name', 'customer_phone', 'customer_email', 'total', 'balance', 'release_code']) assert.equal(j[k], undefined, k);
-  assert.deepEqual(j.items, []); assert.deepEqual(j.payments, []);
+  assert.ok(j.items.every((i) => i.kind === 'labour' || i.unit_price === undefined)); assert.deepEqual(j.payments, []);
   assert.ok(j.make);
   assert.equal((await api.get('/api/jobs').set(T)).body[0].customer_name, undefined);
   assert.equal((await api.get('/api/customers').set(T)).status, 403);

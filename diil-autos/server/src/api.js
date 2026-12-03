@@ -271,7 +271,8 @@ r.get('/jobs/:id', (req, res) => {
   Object.assign(j, total(j.id));
   j.items = db.prepare('SELECT * FROM job_items WHERE job_id = ? ORDER BY created_at').all(j.id);
   j.payments = db.prepare('SELECT p.*, u.name AS user_name FROM payments p LEFT JOIN users u ON u.id = p.user_id WHERE job_id = ? ORDER BY p.created_at').all(j.id);
-  j.events = db.prepare('SELECT e.*, u.name AS user_name FROM job_events e LEFT JOIN users u ON u.id = e.user_id WHERE job_id = ? ORDER BY e.created_at').all(j.id);
+  // The full history is for the owner; staff see only the notes written on the job.
+  j.events = db.prepare(`SELECT e.*, u.name AS user_name FROM job_events e LEFT JOIN users u ON u.id = e.user_id WHERE job_id = ? ${req.user.role === 'owner' ? '' : "AND e.type = 'note'"} ORDER BY e.created_at`).all(j.id);
   j.tags = db.prepare('SELECT * FROM tags WHERE job_id = ? ORDER BY created_at').all(j.id);
   j.files = db.prepare('SELECT * FROM attachments WHERE job_id = ? ORDER BY created_at DESC').all(j.id);
   j.ecu = db.prepare('SELECT * FROM ecu_records WHERE job_id = ? ORDER BY created_at DESC').all(j.id);
@@ -281,7 +282,8 @@ r.get('/jobs/:id', (req, res) => {
   j.stock_used = db.prepare('SELECT m.*, s.name, s.unit FROM stock_moves m JOIN stock_items s ON s.id = m.item_id WHERE m.job_id = ? ORDER BY m.created_at').all(j.id);
   if (isTech(req)) {
     // Their own labour lines only (they price their work); no parts prices, totals or payments.
-    Object.assign(j, noCustomer(j), { items: j.items.filter((i) => i.kind === 'labour'), payments: [], total: undefined, paid: undefined, balance: undefined, signature: undefined });
+    // Every quote line (so they see the full job), with prices only on their own labour lines.
+    Object.assign(j, noCustomer(j), { items: j.items.map((i) => (i.kind === 'labour' ? i : { ...i, unit_price: undefined })), payments: [], total: undefined, paid: undefined, balance: undefined, signature: undefined });
     j.stock_used = j.stock_used.map((m) => ({ ...m, unit_cost: undefined }));
   }
   if (['technician', 'storekeeper'].includes(req.user.role)) j.release_code = undefined; // only reception / cashier / owner hand cars back

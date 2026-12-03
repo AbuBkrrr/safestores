@@ -1,6 +1,8 @@
 import { Fragment, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { get, write, upload, postForm, uuid, me, money, when, openUrl } from '../api.js';
+import { get, write, upload, postForm, uuid, me, money, when, openUrl, vehicleName } from '../api.js';
+import { Link } from 'react-router-dom';
+import { Chip } from '../components/ui.jsx';
 import { CameraButton, Err, Field, useData } from '../components/ui.jsx';
 
 /** Store: what is in stock, receiving deliveries with the supplier's invoice, and past deliveries. */
@@ -10,11 +12,12 @@ export default function Stock() {
   const tab = manage ? (sp.get('tab') || 'items') : 'items';
   return (<>
     <h1>{manage ? 'Store' : 'Parts in the store'}</h1>
-    {manage && <div className="tabs">{[['items', '📦 Stock'], ['receive', '🧾 Receive stock'], ['deliveries', 'Deliveries']].map(([k, t]) =>
+    {manage && <div className="tabs">{[['items', '📦 Stock'], ['customer', '🚗 Customer items'], ['receive', '🧾 Receive stock'], ['deliveries', 'Deliveries']].map(([k, t]) =>
       <button key={k} className={tab === k ? 'on' : ''} onClick={() => setSp({ tab: k })}>{t}</button>)}</div>}
     {tab === 'items' && <Items manage={manage} />}
     {tab === 'receive' && <Receive onDone={() => setSp({ tab: 'deliveries' })} />}
     {tab === 'deliveries' && <Deliveries />}
+    {tab === 'customer' && <CustomerItems />}
   </>);
 }
 
@@ -148,4 +151,25 @@ function Deliveries() {
       </Fragment>)}
       {!(data || []).length && <tr><td colSpan={7} className="muted">No deliveries yet.</td></tr>}
     </tbody></table></div>);
+}
+
+/** Customers' cars and devices the store is holding (handed over by reception or the workshop), with their tags. */
+function CustomerItems() {
+  const { data, error } = useData(() => get('/store/customer-items'), []);
+  return (<>
+    <Err e={error} />
+    {(data?.coming || []).length > 0 && <div className="card handover"><h2>On the way to the store</h2>
+      {data.coming.map((h) => <div key={h.id} className="item"><span><Link to={`/jobs/${h.job_id}`}><b>{h.number}</b></Link> · {vehicleName(h)} {h.plate}</span>
+        <span className="small muted">from {h.from_name} · {when(h.created_at)} · accept it on your Store home page</span></div>)}</div>}
+    <div className="card scroll"><h2>🚗 In the store ({(data?.in_store || []).length})</h2>
+      {(data?.in_store || []).length ? <table><thead><tr><th>Job</th><th>Car / device</th><th>Customer</th><th>Tags (keys, parts…)</th><th>Kept at</th><th>Since</th></tr></thead><tbody>
+        {data.in_store.map((j) => <tr key={j.id}>
+          <td><Link to={`/jobs/${j.id}`}><b>{j.number}</b></Link><div><Chip status={j.status} /></div></td>
+          <td>{vehicleName(j)} {j.plate}{j.complaint && <div className="small muted">{j.complaint.slice(0, 60)}</div>}</td>
+          <td className="small">{j.customer_name}</td>
+          <td className="small">{j.tags.map((t) => <div key={t.code}>🏷 {t.label} <code>{t.code}</code>{t.location ? ` · ${t.location}` : ''}</div>)}</td>
+          <td className="small">{j.bay || <span className="muted">—</span>}</td>
+          <td className="small">{when(j.in_store_since)}<div className="muted">{j.held_by}</div></td></tr>)}
+      </tbody></table> : <p className="muted">Nothing in the store right now.</p>}</div>
+  </>);
 }
