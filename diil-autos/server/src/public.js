@@ -31,6 +31,41 @@ r.post('/track', (req, res) => {
   });
 });
 
+// The customer's quote link (from the email): see the quote, approve or decline.
+const { approveSig } = require('./secure');
+const crypto = require('crypto');
+const sigOk = (id, s) => { const a = Buffer.from(approveSig(id)); const b = Buffer.from(String(s || '')); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+r.get('/quote/:id', (req, res) => {
+  if (!sigOk(req.params.id, req.query.s)) return res.status(404).json({ error: 'This link is not valid' });
+  const j = db.prepare(`SELECT j.id, j.number, j.status, j.diagnosis, j.complaint, j.approved_at, c.name AS customer_name, v.kind, v.make, v.model, v.year, v.plate, v.device_type
+    FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN vehicles v ON v.id = j.vehicle_id WHERE j.id = ?`).get(req.params.id);
+  if (!j) return res.status(404).json({ error: 'This link is not valid' });
+  const items = db.prepare('SELECT kind, description, qty, unit_price FROM job_items WHERE job_id = ? ORDER BY created_at').all(j.id);
+  res.json({ ...j, customer_name: String(j.customer_name).split(' ')[0], items, total: items.reduce((a, i) => a + i.qty * i.unit_price, 0) });
+});
+r.post('/quote/:id', (req, res) => {
+  if (!sigOk(req.params.id, req.body?.s)) return res.status(404).json({ error: 'This link is not valid' });
+  const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(req.params.id);
+  if (!j) return res.status(404).json({ error: 'This link is not valid' });
+  if (j.status !== 'awaiting_approval') return res.status(409).json({ error: j.approved_at ? 'This quote was already approved. Thank you!' : 'This quote is not waiting for approval any more. Please call us.', status: j.status });
+  const { now, uuid: id } = require('./db');
+  const note = String(req.body?.note || '').trim().slice(0, 500);
+  const { notify } = require('./lib');
+  if (req.body?.decision === 'approve') {
+    db.prepare("UPDATE jobs SET status = 'approved', approved_at = ?, approved_by = 'customer, online', updated_at = ? WHERE id = ?").run(now(), now(), j.id);
+    db.prepare('INSERT INTO job_events (id, job_id, type, note) VALUES (?,?,?,?)').run(id(), j.id, 'approved', `Customer approved the quote online${note ? `: ${note}` : ''}`);
+    notify({ users: [j.technician_id], roles: j.technician_id ? ['receptionist', 'owner'] : ['technician', 'receptionist', 'owner'] }, j.id, `✔ Customer approved the quote for ${j.number} online: start work`);
+    return res.json({ status: 'approved' });
+  }
+  if (req.body?.decision === 'decline') {
+    db.prepare('INSERT INTO job_events (id, job_id, type, note) VALUES (?,?,?,?)').run(id(), j.id, 'declined', `Customer declined the quote online${note ? `: ${note}` : ''}`);
+    db.prepare('UPDATE jobs SET updated_at = ? WHERE id = ?').run(now(), j.id);
+    notify({ roles: ['receptionist', 'owner'], users: [j.technician_id] }, j.id, `✖ Customer declined the quote for ${j.number}${note ? `: “${note}”` : ''}. Call them.`);
+    return res.json({ status: 'declined' });
+  }
+  return res.status(400).json({ error: 'Choose approve or decline' });
+});
+
 // Enquiry form: saved, the owner and reception are alerted, and a copy goes to WORKSHOP_EMAIL.
 const KINDS = { auction: 'Car auction bidding', repair: 'Repair / installation', other: 'Other' };
 r.post('/enquiry', async (req, res) => {

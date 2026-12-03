@@ -6,7 +6,7 @@
 const express = require('express');
 const { db, uuid, now, audit } = require('./db');
 const { allow } = require('./auth');
-const { S, wrap, event, touch, PLACE_ROLE, PLACE_NAME, notify, emailCustomer } = require('./lib');
+const { S, wrap, event, touch, PLACE_ROLE, PLACE_NAME, notify, emailCustomer, approveUrl } = require('./lib');
 
 const r = express.Router();
 const myPlace = (u) => Object.keys(PLACE_ROLE).find((p) => PLACE_ROLE[p] === u.role);
@@ -102,7 +102,7 @@ r.post('/jobs/:id/to-cashier', allow('owner', 'receptionist'), wrap((req, res) =
 r.post('/jobs/:id/email', allow('owner', 'receptionist', 'cashier'), wrap(async (req, res) => {
   if (!db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: 'Job not found' });
   const what = ['card', 'quote', 'ready', 'invoice'].includes(req.body?.what) ? req.body.what : 'invoice';
-  const out = await emailCustomer(req.params.id, what);
+  const out = await emailCustomer(req.params.id, what, what === 'quote' ? { approve_url: approveUrl(req.params.id) } : {});
   if (!out.sent) return res.status(400).json({ error: out.reason });
   res.json(out);
 }));

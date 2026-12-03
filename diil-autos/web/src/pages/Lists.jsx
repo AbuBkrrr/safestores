@@ -81,6 +81,9 @@ export function Customer() {
       {canExport && <EmailConfirm label="Email" email={email ?? c.email ?? ''} verified={email === null && !!c.email_verified} onEmail={setEmail} onVerified={saveEmail} />}
       {!canExport && c.email && <p>{c.email}</p>}</div>
     <div className="card list"><h2>Vehicles & devices</h2>{c.vehicles.map((v) => <Link key={v.id} className="item" to={`/vehicles/${v.id}`}><span>{vehicleName(v)} {v.plate}</span><span className="small muted">{v.vin}</span></Link>)}</div>
-    <div className="card list"><h2>Jobs</h2>{c.jobs.map((j) => <Link key={j.id} className="item" to={`/jobs/${j.id}`}><span><b>{j.number}</b></span><span><Chip status={j.status} /> <span className="small muted">{when(j.created_at)}</span></span></Link>)}</div>
+    <div className="card list"><h2>Jobs</h2>{c.jobs.map((j) => <Link key={j.id} className="item" to={`/jobs/${j.id}`}><span><b>{j.number}</b></span><span><Chip status={j.status} /> <span className="small muted">{when(j.created_at)}</span></span></Link>)}
+      {canExport && <div className="row" style={{ marginTop: 8 }}><Link className="btn sm" to={`/check-in?customer=${c.id}`}>➕ Check in another car / device</Link></div>}</div>
+    {(c.sales || []).length > 0 && <div className="card list"><h2>Purchases from the store</h2>{c.sales.map((s) => <Link key={s.id} className="item" to={`/sales/${s.id}`}><span><b>{s.number}</b></span>
+      <span className="small">{money(s.total)} {s.balance > 0.009 ? <b style={{ color: 'var(--red)' }}>owes {money(s.balance)}</b> : <span className="muted">paid</span>} · {when(s.created_at)}</span></Link>)}</div>}
   </>);
 }

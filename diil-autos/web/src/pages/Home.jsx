@@ -31,6 +31,29 @@ function Enquiries() {
   </div>);
 }
 
+/** Reception: find a returning customer, see their history, check in again or add a new car / device. */
+function CustomerFinder() {
+  const [q, setQ] = useState(''); const [found, setFound] = useState(null); const [c, setC] = useState(null); const [err, setErr] = useState(null);
+  const search = async (e) => { e.preventDefault(); setErr(null); setC(null); try { setFound(q.trim().length >= 2 ? await get(`/search?q=${encodeURIComponent(q.trim())}`) : null); } catch (x) { setErr(x); } };
+  const open = async (id) => { try { setC(await get(`/customers/${id}`)); setFound(null); } catch (x) { setErr(x); } };
+  return (<div className="card"><h2>🔎 Returning customer</h2>
+    <form className="row" onSubmit={search}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, phone, plate or VIN" style={{ flex: 1, minWidth: 200 }} /><button className="btn">Find</button></form>
+    <Err e={err} />
+    {found && <div className="list" style={{ marginTop: 8 }}>
+      {found.customers.map((x) => <a key={x.id} href="#" className="item" onClick={(e) => { e.preventDefault(); open(x.id); }}><span>👤 {x.name}</span><span className="muted">{x.phone}</span></a>)}
+      {found.vehicles.map((v) => <a key={v.id} href="#" className="item" onClick={async (e) => { e.preventDefault(); const full = await get(`/vehicles/${v.id}`); open(full.customer_id); }}><span>🚗 {vehicleName(v)} {v.plate}</span><span className="muted">{v.customer_name}</span></a>)}
+      {!found.customers.length && !found.vehicles.length && <p className="muted">Nobody found. <Link to="/check-in">Check in a new customer</Link></p>}</div>}
+    {c && <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+      <div className="row between"><b style={{ fontSize: 17 }}><Link to={`/customers/${c.id}`}>{c.name}</Link></b><span className="small">{[c.phone, c.email].filter(Boolean).join(' · ')}</span></div>
+      <div className="small muted" style={{ margin: '4px 0 8px' }}>{c.jobs.length} job(s) · {(c.sales || []).length} purchase(s){c.jobs[0] ? ` · last visit ${when(c.jobs[0].created_at)}` : ''}</div>
+      {c.vehicles.map((v) => <div key={v.id} className="row between item"><span>{v.kind === 'device' ? '🔌' : '🚗'} <b>{vehicleName(v)}</b> {v.plate} <span className="small muted">{c.jobs.filter((j) => j.vehicle_id === v.id).length} job(s)</span></span>
+        <Link className="btn sm" to={`/check-in?customer=${c.id}&vehicle=${v.id}`}>Check in again</Link></div>)}
+      <div className="row" style={{ marginTop: 8 }}><Link className="btn sm ghost" to={`/check-in?customer=${c.id}`}>➕ New car / device for {c.name.split(' ')[0]}</Link>
+        <Link className="btn sm ghost" to={`/customers/${c.id}`}>Full history</Link></div>
+    </div>}
+  </div>);
+}
+
 const what = (j) => `${vehicleName(j)}${j.plate ? ` · ${j.plate}` : ''}`;
 
 /** Cars / devices being handed to me (accept = I have it now) and the ones I sent. */
@@ -53,8 +76,9 @@ export function Handovers({ jobId, onChange }) {
   </div>);
 }
 
-function JobList({ title, url, empty, extra, action }) {
-  const { data, error, reload } = useData(() => get(url), [url]);
+function JobList({ title, url, empty, extra, action, filter }) {
+  const { data: all, error, reload } = useData(() => get(url), [url]);
+  const data = filter && all ? all.filter(filter) : all;
   return (<div className="card list"><h2>{title}</h2><Err e={error} />
     {(data || []).length ? data.map((j) => <div key={j.id} className="row between item">
       <Link to={`/jobs/${j.id}`} style={{ flex: 1 }}><b>{j.number}</b> · {what(j)} <Chip status={j.status} />
@@ -73,9 +97,13 @@ function ReceptionHome() {
   };
   return (<>
     <Err e={err} />
-    <div className="row" style={{ marginBottom: 12 }}><Link className="btn" to="/check-in" style={{ fontSize: 17, padding: '12px 18px' }}>➕ Check in a customer</Link></div>
-    <JobList title="✅ Ready: customer can collect" url="/jobs?status=ready" empty="Nothing ready yet." extra={(j) => j.customer_phone || ''}
-      action={(j, reload) => (j.at_cashier_at ? <span className="pill ok-pill">at the cashier</span> : <button className="btn sm green" onClick={() => toCashier(j, reload)}>Customer is here → cashier</button>)} />
+    <div className="row" style={{ marginBottom: 12 }}><Link className="btn" to="/check-in" style={{ fontSize: 17, padding: '12px 18px' }}>➕ Check in a new customer</Link>
+      <Link className="btn ghost" to="/sales" style={{ fontSize: 17, padding: '12px 18px' }}>🛒 Sell from the store</Link></div>
+    <CustomerFinder />
+    <JobList title="✅ Ready: customer can collect" url="/jobs?status=ready" empty="Nothing ready yet." extra={(j) => `${j.customer_phone || ''} · balance ${money(j.balance)}`}
+      action={(j, reload) => <span className="row"><Link className="btn sm green" to={`/jobs/${j.id}#pay`}>Take payment & release</Link>
+        {!j.at_cashier_at && <button className="btn sm ghost" onClick={() => toCashier(j, reload)}>Send to cashier</button>}</span>} />
+    <JobList title="⏱ Wait & take: customer is waiting" url="/jobs?status=open" empty="No one waiting." filter={(j) => j.wait_take} extra={(j) => `${PLACE_NAME[j.custody] || ''} · in ${when(j.created_at)}`} />
     <JobList title="🛎️ Still at reception" url="/jobs?custody=reception" empty="Nothing waiting at reception." extra={(j) => `checked in ${when(j.created_at)}`} />
     <JobList title="⏳ Quotes to approve" url="/jobs?status=awaiting_approval" empty="No quotes waiting." extra={(j) => j.customer_phone || ''} />
   </>);

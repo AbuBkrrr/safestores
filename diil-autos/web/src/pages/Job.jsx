@@ -8,7 +8,7 @@ import { Handovers } from './Home.jsx';
 const TECH = ['owner', 'technician']; const FRONT = ['owner', 'receptionist'];
 const NEXT = {
   received: [['diagnosing', 'Start diagnosis', TECH]],
-  diagnosing: [['awaiting_approval', 'Quote ready → ask the customer', TECH]],
+  diagnosing: [['awaiting_approval', 'Send quote to the customer (email to approve)', TECH]],
   awaiting_approval: [['approved', 'Customer approved', FRONT], ['cancelled', 'Customer declined', FRONT]],
   approved: [['in_progress', 'Start work', TECH]],
   in_progress: [['quality_check', 'Work done → quality check', TECH]],
@@ -20,7 +20,7 @@ const KIND_LABEL = { photo: 'Photo', ecu_original: 'ECU original read', ecu_modi
 export default function Job() {
   const { id } = useParams(); const [sp] = useSearchParams();
   const u = me(); const is = (...r) => r.includes(u.role);
-  const tech = is('owner', 'technician'); const front = is('owner', 'receptionist'); const cash = is('owner', 'cashier'); const store = is('owner', 'storekeeper');
+  const tech = is('owner', 'technician'); const front = is('owner', 'receptionist'); const cash = is('owner', 'cashier', 'receptionist'); const store = is('owner', 'storekeeper'); // reception also takes payment and checks cars out
   useEffect(() => { if (window.location.hash === '#pay') setTimeout(() => document.getElementById('pay')?.scrollIntoView({ behavior: 'smooth' }), 400); }, []);
   const { data: j, error, reload } = useData(() => get(`/jobs/${id}`), [id]);
   const staff = useData(() => get('/users'), []);
@@ -36,7 +36,7 @@ export default function Job() {
     {j._offline && <div className="warn">Offline: this is the last saved copy of this job.</div>}
     {msg && <div className="ok">{msg}</div>}<Err e={err} />
     <div className="card">
-      <div className="row between"><h1 style={{ margin: 0 }}>{j.number} <Chip status={j.status} /></h1>
+      <div className="row between"><h1 style={{ margin: 0 }}>{j.number} <Chip status={j.status} />{!!j.wait_take && <span className="pill" style={{ marginLeft: 8, fontSize: 13 }}>⏱ Wait & take</span>}</h1>
         <div className="row noprint">
           {(front || store) && <Link className="btn sm ghost" to={`/print/${j.id}/labels`}>🏷️ Print tags</Link>}
           {front && <Link className="btn sm ghost" to={`/print/${j.id}/slip`}>🧾 Job card / slip</Link>}
@@ -62,12 +62,13 @@ export default function Job() {
     <Handovers jobId={j.id} onChange={reload} />
     <Custody j={j} staff={staff.data || []} act={act} u={u} />
     {front && <Share j={j} act={act} />}
-    {u.role === 'cashier' && <VerifyCard j={j} />}
+    {is('cashier', 'receptionist') && j.status === 'ready' && <VerifyCard j={j} />}
     <div className="grid">
       {(front || store) && <Assign j={j} staff={staff.data || []} act={act} />}
       {u.role !== 'cashier' && <div className="card"><h2>Diagnosis / faults confirmed</h2><Diagnosis j={j} act={act} disabled={!tech} /></div>}
     </div>
 
+    {u.role === 'technician' && <Labour j={j} act={act} closed={closed} />}
     {u.role !== 'technician' && <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={front || cash} />}
     {(tech || store) && !closed && <Parts j={j} act={act} prices={u.role !== 'technician'} />}
     {tech && <DeviceFiles j={j} act={act} tech={tech} />}
@@ -75,7 +76,7 @@ export default function Job() {
     {tech && <Keys j={j} act={act} tech={tech} />}
     {u.role !== 'cashier' && <Files j={j} act={act} tech={tech} />}
     {(front || store) && <Tags j={j} act={act} />}
-    {(cash || is('receptionist', 'storekeeper')) && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
+    {(cash || is('storekeeper')) && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
     <Timeline j={j} act={act} />
   </>);
 }
@@ -280,7 +281,8 @@ function Custody({ j, staff, act, u }) {
   const pending = (j.handovers || []).find((h) => h.status === 'pending');
   const places = ['reception', 'store', 'workshop'].filter((p) => p !== j.custody);
   const people = staff.filter((s) => s.active && s.role === { workshop: 'technician', store: 'storekeeper', reception: 'receptionist' }[to]);
-  const suggest = j.custody === 'reception' ? 'store' : j.custody === 'workshop' ? 'store' : j.status === 'ready' ? 'reception' : 'workshop';
+  const suggest = j.wait_take ? (j.custody === 'workshop' ? 'reception' : 'workshop') // wait & take: reception ⇄ technician, no store
+    : j.custody === 'reception' ? 'store' : j.custody === 'workshop' ? 'store' : j.status === 'ready' ? 'reception' : 'workshop';
   const send = (p) => act(() => write('POST', `/jobs/${j.id}/handover`, { to_place: p, to_user_id: person || null, note }), `Sent to ${PLACE_NAME[p]}. It moves when they accept it.`).then(() => { setTo(''); setPerson(''); setNote(''); });
   return (<div className="card"><h2>📍 Where is it now?</h2>
     <p><span className="place">{PLACE_NAME[j.custody] || j.custody}</span> {j.custody_user_name && <span className="muted">signed for by <b>{j.custody_user_name}</b></span>}
@@ -352,5 +354,23 @@ function VerifyCard({ j }) {
     {res?.startsWith('bad:') && <div className="err">❌ This job card is for {res.slice(4)}, not {j.number}. Do not take payment or release.</div>}
     {scan ? <><QrScanner onCode={check} /><button className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setScan(false)}>Stop camera</button></>
       : <button className="btn" onClick={() => { setRes(null); setScan(true); }}>📷 Scan job card QR</button>}
+  </div>);
+}
+
+/** Technician: price the labour for this job. The quote (with store parts) goes to the customer to approve. */
+function Labour({ j, act, closed }) {
+  const [f, setF] = useState({ description: '', unit_price: '' });
+  const sum = j.items.reduce((a, i) => a + i.qty * i.unit_price, 0);
+  const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), kind: 'labour', description: f.description, qty: 1, unit_price: Number(f.unit_price) }), 'Labour added.').then(() => setF({ description: '', unit_price: '' })); };
+  return (<div className="card"><h2>🧰 Labour cost</h2>
+    <p className="small muted">Price your work here. Parts you take from the store are added for you. When ready, press “Send quote to the customer”: they get an email with an Approve button, and you are told when they approve.</p>
+    {j.items.length > 0 && <table><tbody>{j.items.map((i) => <tr key={i.id}><td>{i.description}</td><td>{money(i.qty * i.unit_price)}</td>
+      <td>{!closed && !j.approved_at && <button className="btn sm ghost" onClick={() => act(() => write('DELETE', `/items/${i.id}`))}>✕</button>}</td></tr>)}
+      <tr><td><b>Labour total</b></td><td><b>{money(sum)}</b></td><td /></tr></tbody></table>}
+    {j.approved_at && <p className="ok">✅ Customer approved {when(j.approved_at)} ({j.approved_by}). Start work.</p>}
+    {!closed && !j.approved_at && <form className="row" onSubmit={add} style={{ marginTop: 8 }}>
+      <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. Wiring repair, ECU programming" required style={{ flex: 2, minWidth: 180 }} />
+      <input type="number" min="0" step="any" value={f.unit_price} onChange={(e) => setF({ ...f, unit_price: e.target.value })} placeholder="Amount (₦)" required style={{ width: 140 }} />
+      <button className="btn">Add labour</button></form>}
   </div>);
 }

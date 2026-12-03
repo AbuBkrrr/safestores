@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approve your quote · DiiL Autos</title><meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg">
+<style>
+:root { --blue: #0b4fd6; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --green: #16a34a; --red: #b91c1c; }
+* { box-sizing: border-box; } body { margin: 0; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f1f5f9; color: var(--ink); }
+header { background: var(--blue); color: #fff; padding: 16px 20px; font-weight: 800; font-size: 20px; }
+main { max-width: 560px; margin: 0 auto; padding: 16px; }
+.card { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 4px 18px rgba(15,23,42,.06); margin-bottom: 14px; }
+h1 { font-size: 20px; margin: 0 0 6px; } .muted { color: var(--muted); font-size: 14px; }
+table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 15px; } td { padding: 8px 4px; border-top: 1px solid var(--line); } td:last-child { text-align: right; white-space: nowrap; }
+.total td { font-weight: 800; border-top: 2px solid var(--ink); font-size: 17px; }
+.btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 15px; font: 700 16px inherit; cursor: pointer; margin-top: 10px; font-family: inherit; }
+.ok { background: var(--green); color: #fff; } .no { background: #fff; color: var(--red); border: 2px solid var(--red); }
+textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; margin-top: 8px; }
+.msg { padding: 14px; border-radius: 12px; font-weight: 600; } .msg.good { background: #dcfce7; color: #14532d; } .msg.bad { background: #fee2e2; color: #7f1d1d; }
+</style></head>
+<body><header>DiiL Autos</header><main><div id="app" class="card">Loading your quote…</div></main>
+<script>
+(function () {
+  var id = location.pathname.split('/').pop(), s = new URLSearchParams(location.search).get('s') || '';
+  var app = document.getElementById('app');
+  var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var naira = function (n) { return '₦' + Number(n || 0).toLocaleString(); };
+  function done(cls, text) { app.innerHTML = '<div class="msg ' + cls + '">' + text + '</div>'; }
+  fetch('/api/public/quote/' + encodeURIComponent(id) + '?s=' + encodeURIComponent(s)).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); }).then(function (x) {
+    if (!x.ok) return done('bad', esc(x.d.error || 'This link is not valid.'));
+    var q = x.d, car = q.kind === 'device' ? (q.device_type || 'Device') : [q.make, q.model, q.year].filter(Boolean).join(' ');
+    var rows = q.items.map(function (i) { return '<tr><td>' + esc(i.description) + (i.qty !== 1 ? ' × ' + i.qty : '') + '</td><td>' + naira(i.qty * i.unit_price) + '</td></tr>'; }).join('');
+    app.innerHTML = '<h1>Quote for job ' + esc(q.number) + '</h1><div class="muted">Hello ' + esc(q.customer_name) + ' · ' + esc(car) + (q.plate ? ' (' + esc(q.plate) + ')' : '') + '</div>'
+      + (q.diagnosis ? '<p><b>What we found:</b> ' + esc(q.diagnosis) + '</p>' : '')
+      + '<table>' + rows + '<tr class="total"><td>Total</td><td>' + naira(q.total) + '</td></tr></table>'
+      + (q.status !== 'awaiting_approval'
+        ? '<div class="msg ' + (q.approved_at ? 'good">✔ You approved this quote. Thank you, the work is under way.' : 'bad">This quote is not waiting for approval. Please call us.') + '</div>'
+        : '<textarea id="note" rows="2" placeholder="A note for us (optional)"></textarea>'
+          + '<button class="btn ok" data-d="approve">✔ Approve, start the work</button><button class="btn no" data-d="decline">Decline</button>');
+    app.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-d]'); if (!b) return;
+      if (b.dataset.d === 'decline' && !confirm('Decline this quote? We will call you.')) return;
+      app.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+      fetch('/api/public/quote/' + encodeURIComponent(id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ s: s, decision: b.dataset.d, note: (document.getElementById('note') || {}).value || '' }) })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (y) {
+          if (!y.ok) return done('bad', esc(y.d.error || 'Something went wrong. Please call us.'));
+          done(y.d.status === 'approved' ? 'good' : 'bad', y.d.status === 'approved' ? '✔ Thank you! The quote is approved and the technician has been told to start.' : 'You declined the quote. We will call you.');
+        }).catch(function () { done('bad', 'No connection. Please try again.'); });
+    });
+  }).catch(function () { done('bad', 'No connection. Please try again.'); });
+})();
+</script></body></html>

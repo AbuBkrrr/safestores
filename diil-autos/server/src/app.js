@@ -29,6 +29,7 @@ const web = process.env.WEB_DIR || path.join(__dirname, '..', 'public');
 if (fs.existsSync(web)) {
   // The public landing page; signed-in staff are sent on to the app by the page itself.
   app.get('/', (req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(web, 'welcome.html')));
+  app.get('/approve/:id', (req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(web, 'approve.html')));
   app.use(express.static(web, { index: false, maxAge: '1h', setHeaders: (res, p) => { if (/sw\.js$|index\.html$|welcome\.html$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); } }));
   app.get(/^(?!\/api\/).*/, (req, res) => res.setHeader('Cache-Control', 'no-cache').sendFile(path.join(web, 'index.html')));
 }

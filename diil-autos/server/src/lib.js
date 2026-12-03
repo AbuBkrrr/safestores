@@ -60,4 +60,6 @@ async function emailCustomer(jobId, what, extra = {}, { force } = {}) {
   }
 }
 
-module.exports = { S, idOr, wrap, fail, event, touch, total, getJob, jobWithBill, PLACE_ROLE, PLACE_NAME, notify, emailCustomer };
+const approveUrl = (jobId) => `${(process.env.PUBLIC_URL || 'https://diilautos.com.ng').replace(/\/$/, '')}/approve/${jobId}?s=${require('./secure').approveSig(jobId)}`;
+
+module.exports = { approveUrl, S, idOr, wrap, fail, event, touch, total, getJob, jobWithBill, PLACE_ROLE, PLACE_NAME, notify, emailCustomer };

@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   custody TEXT NOT NULL DEFAULT 'reception', -- where the car / device is now: reception, store, workshop, customer
   custody_user_id TEXT REFERENCES users(id), -- who signed for it last
   at_cashier_at TEXT,                        -- reception sent the customer to the cashier to pay and collect
+  wait_take INTEGER NOT NULL DEFAULT 0,      -- customer waits: reception → technician → reception, no store
   created_by TEXT REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -291,3 +292,34 @@ CREATE TABLE IF NOT EXISTS enquiries (
   handled_by TEXT REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+
+-- Counter sales: reception sells parts / items from the store straight to a customer (no job).
+CREATE TABLE IF NOT EXISTS sales (
+  id TEXT PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,               -- DS-000123
+  customer_id TEXT REFERENCES customers(id),
+  customer_name TEXT,                        -- walk-in name when no customer record
+  total REAL NOT NULL DEFAULT 0,
+  note TEXT,
+  user_id TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS sale_items (
+  id TEXT PRIMARY KEY,
+  sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+  item_id TEXT REFERENCES stock_items(id),
+  description TEXT NOT NULL,
+  qty REAL NOT NULL,
+  unit_price REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sale_payments (
+  id TEXT PRIMARY KEY,
+  sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+  amount REAL NOT NULL CHECK (amount > 0),
+  method TEXT NOT NULL,
+  reference TEXT,
+  receipt_no TEXT,
+  user_id TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sales_customer ON sales(customer_id, created_at);
