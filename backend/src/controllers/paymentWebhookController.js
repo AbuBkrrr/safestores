@@ -36,9 +36,13 @@ async function handlePaystackWebhook(req, res) {
     }
 
     // Storefront order paid online (settles to the store's own subaccount).
-    const { rows: mo } = await db.query('SELECT id FROM marketplace_orders WHERE payment_reference = $1', [reference]);
-    if (mo[0]) {
-      await require('./storePaymentsController').confirmOrderPayment(reference);
+    // Any checkout started for the order counts, and Paystack's own note of which order it was for.
+    const { rows: mo } = await db.query(
+      `SELECT id FROM marketplace_orders WHERE payment_reference = $1
+       UNION SELECT order_id FROM marketplace_payment_attempts WHERE reference = $1`, [reference]);
+    const meta = typeof event.data?.metadata === 'string' ? (() => { try { return JSON.parse(event.data.metadata); } catch { return {}; } })() : (event.data?.metadata || {});
+    if (mo[0] || (meta.kind === 'marketplace_order' && meta.order_id)) {
+      await require('./storePaymentsController').confirmOrderPayment(reference, mo[0]?.id || meta.order_id);
       return res.status(200).json({ received: true });
     }
 

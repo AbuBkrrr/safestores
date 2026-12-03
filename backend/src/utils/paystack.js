@@ -163,12 +163,19 @@ async function verifySplitTransaction(reference) {
     reference: data.reference,
     paidAt: data.paid_at || null,
     subaccountCode: data.subaccount?.subaccount_code || data.split?.subaccounts?.[0]?.subaccount_code || null,
-    metadata: data.metadata || {},
+    metadata: (typeof data.metadata === 'string' ? (() => { try { return JSON.parse(data.metadata); } catch { return {}; } })() : data.metadata) || {},
   };
 }
 
+/** Successful transactions since a date (newest first), for catching payments whose confirmation was missed. */
+async function listSuccessfulTransactions(fromIso, perPage = 100) {
+  if (!isConfigured) return [];
+  const data = await paystackFetch(`/transaction?status=success&perPage=${perPage}&from=${encodeURIComponent(fromIso)}`);
+  return (Array.isArray(data) ? data : []).map((t) => ({ reference: t.reference, metadata: (typeof t.metadata === 'string' ? (() => { try { return JSON.parse(t.metadata); } catch { return {}; } })() : t.metadata) || {} }));
+}
+
 module.exports = {
-  isConfigured, initializeTransaction, verifyTransaction, verifyWebhookSignature,
+  isConfigured, initializeTransaction, verifyTransaction, verifyWebhookSignature, listSuccessfulTransactions,
   listBanks, resolveAccount, upsertSubaccount, initializeSplitTransaction, verifySplitTransaction,
   SUPPORTED_CURRENCIES,
 };

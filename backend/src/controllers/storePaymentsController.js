@@ -212,6 +212,7 @@ async function startOrderPayment(req, res) {
   } catch (err) {
     return res.status(502).json({ error: `Could not start the payment: ${err.message}` });
   }
+  await db.query('INSERT INTO marketplace_payment_attempts (reference, order_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [reference, order.id]).catch(() => {});
   await db.query(
     `UPDATE marketplace_orders SET payment_method = 'online', payment_status = 'pending', payment_reference = $1, currency = $2,
        guest_email = COALESCE(guest_email, $3), commission_pct = $5, commission_amount = $6, debt_recovery = $7 WHERE id = $4`,
@@ -220,16 +221,24 @@ async function startOrderPayment(req, res) {
   return res.json({ authorizationUrl: init.authorizationUrl, reference });
 }
 
-/** Verifies a reference with Paystack and, if it really paid THIS order to THIS store, marks it paid. Idempotent. */
-async function confirmOrderPayment(reference) {
-  const { rows } = await db.query(
-    `SELECT mo.*, s.payout_subaccount_code FROM marketplace_orders mo JOIN stores s ON s.id = mo.store_id WHERE mo.payment_reference = $1`,
-    [reference]
-  );
+/**
+ * Verifies a reference with Paystack and, if it really paid THIS order to THIS store, marks it paid. Idempotent.
+ * The reference may be any checkout started for the order (the shopper can tap "Pay now" twice), or, with
+ * orderId, one Paystack itself says was for this order.
+ */
+async function confirmOrderPayment(reference, orderId) {
+  const q = `SELECT mo.*, s.payout_subaccount_code FROM marketplace_orders mo JOIN stores s ON s.id = mo.store_id`;
+  let { rows } = await db.query(`${q} WHERE mo.payment_reference = $1`, [reference]);
+  if (!rows[0]) ({ rows } = await db.query(`${q} JOIN marketplace_payment_attempts a ON a.order_id = mo.id WHERE a.reference = $1`, [reference]).catch(() => ({ rows: [] })));
+  if (!rows[0] && orderId) ({ rows } = await db.query(`${q} WHERE mo.id = $1`, [orderId]));
   const order = rows[0];
   if (!order) return { ok: false, reason: 'unknown_reference' };
   if (['paid', 'refund_due', 'refunded'].includes(order.payment_status)) return { ok: true, order };
   const v = await paystack.verifySplitTransaction(reference);
+  // Found only through Paystack's own record: it must say it was for this order.
+  const known = order.payment_reference === reference
+    || (await db.query('SELECT 1 FROM marketplace_payment_attempts WHERE reference = $1 AND order_id = $2', [reference, order.id]).catch(() => ({ rows: [] }))).rows.length > 0;
+  if (!known && v.metadata?.order_id !== order.id) return { ok: false, reason: 'unknown_reference' };
   if (!v.success) {
     if (['failed', 'abandoned', 'reversed'].includes(v.status)) {
       await db.query(`UPDATE marketplace_orders SET payment_status = 'failed' WHERE id = $1 AND payment_status <> 'paid'`, [order.id]);
@@ -240,9 +249,10 @@ async function confirmOrderPayment(reference) {
   if (Math.round(v.amount * 100) !== expected || (order.currency && v.currency !== order.currency)) return { ok: false, reason: 'amount_mismatch' };
   if (v.subaccountCode && v.subaccountCode !== order.payout_subaccount_code) return { ok: false, reason: 'wrong_destination' };
   const { rows: upd } = await db.query(
-    `UPDATE marketplace_orders SET payment_status = 'paid', paid_at = COALESCE($1::timestamptz, now()), amount_paid = $2, currency = $3
+    `UPDATE marketplace_orders SET payment_status = 'paid', paid_at = COALESCE($1::timestamptz, now()), amount_paid = $2, currency = $3,
+       payment_method = 'online', payment_reference = $5
      WHERE id = $4 AND payment_status NOT IN ('paid', 'refund_due', 'refunded') RETURNING *`,
-    [v.paidAt, v.amount, v.currency, order.id]
+    [v.paidAt, v.amount, v.currency, order.id, reference]
   );
   const paid = upd[0] || order;
   if (upd[0]) await settlements.recordOnlinePaid(db, paid);
@@ -264,19 +274,64 @@ async function confirmOrderPayment(reference) {
 
 // POST /api/marketplace/orders/:token/verify { reference } — called by the tracking page after Paystack redirects back.
 async function verifyOrderPayment(req, res) {
-  const { rows } = await db.query('SELECT payment_reference FROM marketplace_orders WHERE tracking_token = $1', [req.params.token]);
-  if (!rows[0]?.payment_reference) return res.status(404).json({ error: 'No payment started for this order' });
-  const reference = req.body?.reference || rows[0].payment_reference;
-  if (reference !== rows[0].payment_reference) return res.status(400).json({ error: 'Payment reference does not match this order' });
+  const { rows } = await db.query('SELECT id, payment_reference, payment_status FROM marketplace_orders WHERE tracking_token = $1', [req.params.token]);
+  if (!rows[0]) return res.status(404).json({ error: 'Order not found' });
+  if (rows[0].payment_status === 'paid') return res.json({ paid: true });
+  const { rows: tries } = await db.query('SELECT reference FROM marketplace_payment_attempts WHERE order_id = $1 ORDER BY created_at DESC LIMIT 10', [rows[0].id]).catch(() => ({ rows: [] }));
+  const refs = [...new Set([req.body?.reference, rows[0].payment_reference, ...tries.map((x) => x.reference)].filter(Boolean))];
+  if (!refs.length) return res.status(404).json({ error: 'No payment started for this order' });
   try {
-    const r = await confirmOrderPayment(reference);
-    return res.json({ paid: r.ok, reason: r.ok ? undefined : r.reason });
+    // Any checkout started for this order counts (the shopper may have tapped "Pay now" more than once).
+    let last = { ok: false, reason: 'not_found' };
+    for (const ref of refs) {
+      last = await confirmOrderPayment(ref, rows[0].id).catch((e) => { if (ref === refs[refs.length - 1]) throw e; return { ok: false, reason: 'error' }; });
+      if (last.ok) break;
+    }
+    return res.json({ paid: last.ok, reason: last.ok ? undefined : last.reason });
   } catch (err) {
     return res.status(502).json({ error: 'Could not reach the payment provider. Please refresh in a moment.' });
   }
 }
 
+/**
+ * Safety net: confirm storefront payments whose webhook / return check was missed. Checks Paystack's list of
+ * recent successful payments, then each still-waiting online order (last 3 days) against its checkouts.
+ */
+async function reconcilePendingPayments() {
+  if (!paystack.isConfigured) return { confirmed: 0 };
+  let confirmed = 0;
+  const { rows: pending } = await db.query(
+    `SELECT id FROM marketplace_orders WHERE payment_status IN ('pending', 'failed', 'unpaid') AND payment_method = 'online'
+       AND status <> 'cancelled' AND created_at > now() - interval '3 days' LIMIT 50`
+  ).catch(() => ({ rows: [] }));
+  const ids = new Set(pending.map((o) => o.id));
+  try {
+    const txs = await paystack.listSuccessfulTransactions(new Date(Date.now() - 3 * 864e5).toISOString());
+    for (const t of txs) {
+      if (t.metadata?.kind !== 'marketplace_order' || !t.metadata.order_id) continue;
+      const r = await confirmOrderPayment(t.reference, t.metadata.order_id).catch(() => ({ ok: false }));
+      if (r.ok && ids.delete(t.metadata.order_id)) confirmed += 1;
+    }
+  } catch { /* Paystack list unavailable: the per-order check below still runs */ }
+  for (const id of ids) {
+    const { rows: tries } = await db.query('SELECT reference FROM marketplace_payment_attempts WHERE order_id = $1 ORDER BY created_at DESC LIMIT 5', [id]).catch(() => ({ rows: [] }));
+    for (const { reference } of tries) {
+      const r = await confirmOrderPayment(reference, id).catch(() => ({ ok: false }));
+      if (r.ok) { confirmed += 1; break; }
+    }
+  }
+  return { confirmed };
+}
+function startPaymentReconcileJob(intervalMs = 5 * 60 * 1000) {
+  if (process.env.NODE_ENV === 'test') return () => {};
+  const run = () => reconcilePendingPayments().catch((e) => console.error('Payment reconcile failed:', e.message));
+  const first = setTimeout(run, 30 * 1000);
+  const interval = setInterval(run, intervalMs);
+  return () => { clearTimeout(first); clearInterval(interval); };
+}
+
 module.exports = {
+  reconcilePendingPayments, startPaymentReconcileJob,
   getPayouts, listBanks, resolveAccount, connectPayouts, updatePaymentOptions,
   paymentOptionsFor, startOrderPayment, confirmOrderPayment, verifyOrderPayment,
 };
