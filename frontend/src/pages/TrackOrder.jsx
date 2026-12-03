@@ -34,11 +34,25 @@ export default function TrackOrder() {
   useEffect(() => {
     const ref = params.get('reference') || params.get('trxref');
     if (!ref) return;
-    api.post(`/marketplace/orders/${encodeURIComponent(token)}/verify`, { reference: ref })
-      .then((r) => { setPayMsg(r.data.paid ? t('trackPage.paymentReceived') : t('trackPage.paymentNotConfirmed')); return api.get(`/public/marketplace-orders/${encodeURIComponent(token)}`); })
-      .then((r) => setO(r.data))
-      .catch(() => setPayMsg(t('trackPage.paymentNotConfirmed')));
+    // Bank transfers and some cards take a moment at Paystack: keep checking for about 2 minutes.
+    let stop = false; let tries = 0;
+    const check = () => api.post(`/marketplace/orders/${encodeURIComponent(token)}/verify`, { reference: ref })
+      .then((r) => {
+        if (stop) return null;
+        if (!r.data.paid && ++tries < 12) { setPayMsg(t('trackPage.paymentChecking', 'Checking your payment with Paystack…')); setTimeout(check, 10000); }
+        else setPayMsg(r.data.paid ? t('trackPage.paymentReceived') : t('trackPage.paymentNotConfirmed'));
+        return api.get(`/public/marketplace-orders/${encodeURIComponent(token)}`).then((x) => !stop && setO(x.data));
+      })
+      .catch(() => { if (!stop && ++tries < 12) setTimeout(check, 10000); else if (!stop) setPayMsg(t('trackPage.paymentNotConfirmed')); });
+    check();
+    return () => { stop = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const recheck = () => {
+    setPayMsg(t('trackPage.paymentChecking', 'Checking your payment with Paystack…'));
+    api.post(`/marketplace/orders/${encodeURIComponent(token)}/verify`, {})
+      .then((r) => { setPayMsg(r.data.paid ? t('trackPage.paymentReceived') : t('trackPage.paymentNotConfirmed')); return api.get(`/public/marketplace-orders/${encodeURIComponent(token)}`); })
+      .then((r) => setO(r.data)).catch(() => setPayMsg(t('trackPage.paymentNotConfirmed')));
+  };
 
   const payNow = async () => {
     setBusy(true);
@@ -94,7 +108,10 @@ export default function TrackOrder() {
                 : <button className="btn" style={{ width: '100%', marginTop: 8 }} disabled={sentBusy} onClick={paymentSent}>💸 {t('trackPage.paymentSentButton')}</button>
             )}
             {o.payment_status !== 'paid' && o.status !== 'cancelled' && o.can_pay_online && (
-              <button className="btn" disabled={busy} onClick={payNow}>{t('trackPage.payNow')}</button>
+              <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
+                {o.payment_method === 'online' && o.payment_status === 'pending' && <button className="btn" onClick={recheck}>🔄 {t('trackPage.alreadyPaid', 'I already paid: check again')}</button>}
+                <button className={`btn ${o.payment_method === 'online' && o.payment_status === 'pending' ? 'secondary' : ''}`} disabled={busy} onClick={payNow}>{t('trackPage.payNow')}</button>
+              </div>
             )}
             <div className="mt-1">
               {o.items.map((i, idx) => <div key={idx} className="flex-between"><span>{i.name} × {i.quantity}</span><span>{formatCurrency(i.unit_price * i.quantity, c)}</span></div>)}

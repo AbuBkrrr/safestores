@@ -11,6 +11,7 @@ const { startCycleCountJob } = require('./src/jobs/cycleCountJob');
 const { startExpiryJob } = require('./src/jobs/expiryJob');
 const { startRetentionJob } = require('./src/jobs/retentionJob');
 const { startDailySummaryJob } = require('./src/jobs/dailySummaryJob');
+const { startPaymentReconcileJob } = require('./src/controllers/storePaymentsController');
 const errorMonitoring = require('./src/utils/errorMonitoring');
 
 // Catches crashes Express's own error handler never sees at all — a
@@ -48,7 +49,7 @@ realtime.init(server);
 // runs scheduled jobs (see src/utils/leader.js).
 const jobStops = [];
 const stopLeaderElection = require('./src/utils/leader').startWhenLeader(() => {
-  jobStops.push(startBillingJob(), startCycleCountJob(), startExpiryJob(), startRetentionJob(), startDailySummaryJob());
+  jobStops.push(startBillingJob(), startCycleCountJob(), startExpiryJob(), startRetentionJob(), startDailySummaryJob(), startPaymentReconcileJob());
 });
 
 bootstrapSuperAdmin()

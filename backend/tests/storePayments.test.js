@@ -247,3 +247,49 @@ describe('Store cancels a storefront order', () => {
     expect(track.body).toMatchObject({ status: 'cancelled', payment_status: 'refunded' });
   });
 });
+
+describe('Payment confirmed even when "Pay now" was tapped more than once', () => {
+  it('paying through an earlier checkout still marks the order paid (return check, webhook and catch-up)', async () => {
+    const { store, product } = await connectedStore();
+    const order = await placeOnline(store.id, product.id);
+    const first = await request().post(`/api/marketplace/orders/${order.tracking_token}/pay`).send({});
+    const second = await request().post(`/api/marketplace/orders/${order.tracking_token}/pay`).send({});
+    expect(first.body.reference).not.toBe(second.body.reference);
+    // The shopper paid the FIRST checkout; the newest one was never paid.
+    mockPaystack.verifySplitTransaction.mockReset(); // drop answers queued by earlier tests
+    mockPaystack.verifySplitTransaction.mockImplementation(async (ref) => (ref === first.body.reference
+      ? { success: true, status: 'success', amount: 3000, currency: 'NGN', reference: ref, subaccountCode: 'ACCT_store123', metadata: { order_id: order.id } }
+      : { success: false, status: 'abandoned' }));
+    const v = await request().post(`/api/marketplace/orders/${order.tracking_token}/verify`).send({ reference: second.body.reference });
+    expect(v.body.paid).toBe(true);
+    const { rows } = await pool.query('SELECT payment_status, payment_reference FROM marketplace_orders WHERE id = $1', [order.id]);
+    expect(rows[0]).toMatchObject({ payment_status: 'paid', payment_reference: first.body.reference });
+    mockPaystack.verifySplitTransaction.mockReset();
+  });
+
+  it('the webhook for an earlier checkout confirms it, and the catch-up finds payments Paystack has', async () => {
+    const { store, product } = await connectedStore();
+    const a = await placeOnline(store.id, product.id);
+    const r1 = await request().post(`/api/marketplace/orders/${a.tracking_token}/pay`).send({});
+    await request().post(`/api/marketplace/orders/${a.tracking_token}/pay`).send({});
+    mockPaystack.verifySplitTransaction.mockReset();
+    mockPaystack.verifySplitTransaction.mockResolvedValue({ success: true, status: 'success', amount: 3000, currency: 'NGN', subaccountCode: 'ACCT_store123', metadata: {} });
+    await request().post('/api/webhooks/paystack').set('x-paystack-signature', 'sig').send({ event: 'charge.success', data: { reference: r1.body.reference } });
+    expect((await pool.query('SELECT payment_status FROM marketplace_orders WHERE id = $1', [a.id])).rows[0].payment_status).toBe('paid');
+
+    // Catch-up: a payment whose reference this server never stored, matched by the order id Paystack carries.
+    const b = await placeOnline(store.id, product.id);
+    await request().post(`/api/marketplace/orders/${b.tracking_token}/pay`).send({});
+    mockPaystack.listSuccessfulTransactions = jest.fn(async () => [{ reference: 'SS-LOST-REF', metadata: { kind: 'marketplace_order', order_id: b.id } }]);
+    mockPaystack.verifySplitTransaction.mockResolvedValue({ success: true, status: 'success', amount: 3000, currency: 'NGN', subaccountCode: 'ACCT_store123', metadata: { order_id: b.id } });
+    const { reconcilePendingPayments } = require('../src/controllers/storePaymentsController');
+    expect((await reconcilePendingPayments()).confirmed).toBe(1);
+    expect((await pool.query('SELECT payment_status FROM marketplace_orders WHERE id = $1', [b.id])).rows[0].payment_status).toBe('paid');
+    // A payment Paystack says was for ANOTHER order is never applied here.
+    const c = await placeOnline(store.id, product.id);
+    mockPaystack.verifySplitTransaction.mockResolvedValue({ success: true, status: 'success', amount: 3000, currency: 'NGN', subaccountCode: 'ACCT_store123', metadata: { order_id: 'someone-else' } });
+    const { confirmOrderPayment } = require('../src/controllers/storePaymentsController');
+    expect((await confirmOrderPayment('SS-OTHER', c.id)).ok).toBe(false);
+    mockPaystack.verifySplitTransaction.mockReset();
+  });
+});
