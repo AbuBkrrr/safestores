@@ -64,6 +64,8 @@ test('reception, technician labour, customer approval, counter sale', async () =
   const sale = (await api.post('/api/sales').set(R).send({ customer: { id: '11111111-1111-4111-8111-111111111111' }, items: [{ item_id: item, qty: 2 }], payment: { amount: 100000, method: 'transfer' } })).body;
   assert.match(sale.number, /^DS-0000\d\d$/);
   assert.deepEqual([sale.total, sale.paid, sale.balance], [130000, 100000, 30000]);
+  const mid = (await api.get('/api/stock').set(k)).body[0];
+  assert.deepEqual([mid.qty, mid.reserved], [3, 2]); // part paid: still in stock, reserved
   assert.equal(sale.payments[0].receipt_no, `${sale.number}-P1`);
   assert.equal((await api.post(`/api/sales/${sale.id}/payments`).set(R).send({ amount: 30000, method: 'cash' })).body.balance, 0);
   assert.equal((await api.get('/api/stock').set(k)).body[0].qty, 1);
@@ -121,4 +123,18 @@ test('only the owner deletes', async () => {
   const it = db.prepare('SELECT id FROM job_items LIMIT 1').get();
   for (const role of ['receptionist', 'technician', 'storekeeper']) assert.equal((await api.delete(`/api/items/${it.id}`).set(tok(role))).status, 403, role);
   assert.equal((await api.delete(`/api/items/${it.id}`).set(tok('owner'))).status, 200);
+});
+
+test('a cancelled job gives its reserved parts back; release takes them out', async () => {
+  const api = request(app);
+  const tok = (role) => ({ Authorization: `Bearer ${require('../src/secure').sign(db.prepare('SELECT id, role, name FROM users WHERE role = ?').get(role))}` });
+  const R = tok('receptionist'); const K = tok('storekeeper'); const O = tok('owner');
+  const item = (await api.post('/api/stock').set(K).send({ name: 'Relay 12V', price: 1500 })).body.id;
+  await api.patch(`/api/stock/${item}`).set(K).send({ qty: 10 });
+  const j = (await api.post('/api/jobs').set(R).send({ customer: { name: 'Z', phone: '0812' }, vehicle: { make: 'Ford' } })).body;
+  await api.post(`/api/stock/${item}/issue`).set(K).send({ job_id: j.id, qty: 3 });
+  const row = async () => (await api.get('/api/stock?q=Relay').set(K)).body[0];
+  assert.deepEqual([(await row()).qty, (await row()).reserved], [10, 3]);
+  await api.post(`/api/jobs/${j.id}/status`).set(O).send({ status: 'cancelled' });
+  assert.deepEqual([(await row()).qty, (await row()).reserved], [10, 0]);
 });

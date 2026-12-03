@@ -62,7 +62,8 @@ r.post('/sales', allow(...SELL), wrap((req, res) => {
       const it = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(l.item_id);
       if (!it) throw fail(400, 'An item is no longer in the store');
       const qty = Number(l.qty);
-      if (qty > it.qty) throw fail(400, `Only ${it.qty} ${it.unit} of ${it.name} in the store`);
+      const { available, reserved } = require('./stock');
+      if (qty > available(it)) throw fail(400, `Only ${available(it)} ${it.unit} of ${it.name} free in the store (${reserved(it.id)} reserved for unpaid jobs / sales)`);
       const price = l.unit_price === '' || l.unit_price == null ? it.price : Math.max(0, Number(l.unit_price));
       totalAmt += qty * price;
       return { it, qty, price };
@@ -71,10 +72,10 @@ r.post('/sales', allow(...SELL), wrap((req, res) => {
       .run(id, number, customerId, customerId ? null : (S(b.customer?.name, 120) || 'Walk-in customer'), Math.round(totalAmt * 100) / 100, S(b.note, 500), req.user.id);
     for (const { it, qty, price } of rows) {
       db.prepare('INSERT INTO sale_items (id, sale_id, item_id, description, qty, unit_price) VALUES (?,?,?,?,?,?)').run(uuid(), id, it.id, `${it.name}${it.part_number ? ` (${it.part_number})` : ''}`, qty, price);
-      db.prepare('UPDATE stock_items SET qty = qty - ?, updated_at = ? WHERE id = ?').run(qty, now(), it.id);
-      db.prepare("INSERT INTO stock_moves (id, item_id, kind, qty, unit_cost, note, user_id) VALUES (?,?,'used',?,?,?,?)").run(uuid(), it.id, -qty, it.cost, `Sold: ${number}`, req.user.id);
+      require('./stock').hold({ item: it, qty, saleId: id, userId: req.user.id }); // reserved; leaves stock when paid in full
     }
     if (b.payment && Number(b.payment.amount) > 0) addPayment(id, number, b.payment, req.user.id);
+    require('./stock').settleIfPaid({ saleId: id }, req.user.id);
     audit(req.user.id, 'sale.created', 'sale', id, number);
   })();
   res.status(201).json(full(id));
@@ -83,7 +84,7 @@ r.post('/sales', allow(...SELL), wrap((req, res) => {
 r.post('/sales/:id/payments', allow(...SELL), wrap((req, res) => {
   const s = db.prepare('SELECT * FROM sales WHERE id = ?').get(req.params.id);
   if (!s) return res.status(404).json({ error: 'Sale not found' });
-  addPayment(s.id, s.number, req.body || {}, req.user.id);
+  db.transaction(() => { addPayment(s.id, s.number, req.body || {}, req.user.id); require('./stock').settleIfPaid({ saleId: s.id }, req.user.id); })();
   res.status(201).json(full(s.id));
 }));
 

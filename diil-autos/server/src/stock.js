@@ -15,9 +15,39 @@ const upload = multer({ dest: path.join(FILES_DIR, '.incoming'), limits: { fileS
 const num = (v, d = 0) => (v === '' || v == null || Number.isNaN(Number(v)) ? d : Number(v));
 const STORE = ['owner', 'storekeeper'];
 
+// ---- Reserved stock: an unpaid sale or job holds items; they leave stock only when it is paid in full.
+const reserved = (itemId) => db.prepare('SELECT COALESCE(SUM(qty), 0) AS n FROM stock_holds WHERE item_id = ?').get(itemId).n;
+const available = (it) => Math.round((it.qty - reserved(it.id)) * 1000) / 1000;
+function hold({ item, qty, saleId, jobId, jobItemId, userId }) {
+  db.prepare('INSERT INTO stock_holds (id, item_id, qty, unit_cost, sale_id, job_id, job_item_id, user_id) VALUES (?,?,?,?,?,?,?,?)')
+    .run(uuid(), item.id, qty, item.cost, saleId || null, jobId || null, jobItemId || null, userId);
+}
+/** Paid in full: the held items leave stock now (recorded in the store history). */
+function settleHolds({ saleId, jobId }, userId) {
+  const holds = db.prepare(`SELECT h.*, s.number AS sale_no, j.number AS job_no FROM stock_holds h LEFT JOIN sales s ON s.id = h.sale_id LEFT JOIN jobs j ON j.id = h.job_id
+    WHERE ${saleId ? 'h.sale_id = ?' : 'h.job_id = ?'}`).all(saleId || jobId);
+  for (const h of holds) {
+    db.prepare('UPDATE stock_items SET qty = qty - ?, updated_at = ? WHERE id = ?').run(h.qty, now(), h.item_id);
+    db.prepare("INSERT INTO stock_moves (id, item_id, job_id, kind, qty, unit_cost, note, user_id) VALUES (?,?,?,'used',?,?,?,?)")
+      .run(uuid(), h.item_id, h.job_id, -h.qty, h.unit_cost, h.sale_no ? `Sold: ${h.sale_no} (paid)` : `Paid: ${h.job_no}`, userId);
+    db.prepare('DELETE FROM stock_holds WHERE id = ?').run(h.id);
+  }
+  return holds.length;
+}
+/** The sale / job is fully paid? Then take its items out of stock. */
+function settleIfPaid({ saleId, jobId }, userId) {
+  const bal = saleId
+    ? db.prepare('SELECT total - (SELECT COALESCE(SUM(amount),0) FROM sale_payments WHERE sale_id = sales.id) AS b FROM sales WHERE id = ?').get(saleId)?.b
+    : (() => { const t = total(jobId); return t.balance; })();
+  return bal != null && bal <= 0.009 ? settleHolds({ saleId, jobId }, userId) : 0;
+}
+const releaseHolds = ({ jobId, jobItemId }) => (jobItemId
+  ? db.prepare('DELETE FROM stock_holds WHERE job_item_id = ?').run(jobItemId) : db.prepare('DELETE FROM stock_holds WHERE job_id = ?').run(jobId));
+
 r.get('/stock', (req, res) => {
   const q = String(req.query.q || '').trim(); const like = `%${q.replace(/[%_]/g, '')}%`;
-  res.json(db.prepare(`SELECT *, (reorder_level IS NOT NULL AND qty <= reorder_level) AS low FROM stock_items
+  res.json(db.prepare(`SELECT *, (SELECT COALESCE(SUM(h.qty), 0) FROM stock_holds h WHERE h.item_id = stock_items.id) AS reserved,
+      (reorder_level IS NOT NULL AND qty <= reorder_level) AS low FROM stock_items
     WHERE ? = '' OR name LIKE ? OR part_number LIKE ? OR barcode = ? ORDER BY name LIMIT 500`).all(q, like, like, q)
     .map((i) => (req.user.role === 'technician' ? { ...i, cost: undefined, price: undefined } : i))); // technicians see what is in stock, not prices
 });
@@ -124,19 +154,20 @@ r.post('/stock/:id/issue', allow('owner', 'storekeeper', 'technician'), wrap((re
   if (!it || !j) return res.status(404).json({ error: 'Item or job not found' });
   if (['released', 'cancelled'].includes(j.status)) return res.status(400).json({ error: 'This job is closed' });
   const moveId = idOr(b.id);
-  if (db.prepare('SELECT 1 FROM stock_moves WHERE id = ?').get(moveId)) return res.json({ id: moveId, ...total(j.id) }); // offline replay
+  if (db.prepare('SELECT 1 FROM job_items WHERE id = ?').get(moveId)) return res.json({ id: moveId, ...total(j.id) }); // offline replay
   const qty = num(b.qty, 1);
   if (!(qty > 0)) return res.status(400).json({ error: 'Quantity is needed' });
-  if (qty > it.qty) return res.status(400).json({ error: `Only ${it.qty} ${it.unit} of ${it.name} in the store` });
+  if (qty > available(it)) return res.status(400).json({ error: `Only ${available(it)} ${it.unit} of ${it.name} free in the store (${reserved(it.id)} reserved for unpaid jobs / sales)` });
   const price = b.unit_price === '' || b.unit_price == null || req.user.role === 'technician' ? it.price : Math.max(0, num(b.unit_price)); // technicians don't set prices
   db.transaction(() => {
-    db.prepare('UPDATE stock_items SET qty = qty - ?, updated_at = ? WHERE id = ?').run(qty, now(), it.id);
-    db.prepare("INSERT INTO stock_moves (id, item_id, job_id, kind, qty, unit_cost, user_id) VALUES (?,?,?,'used',?,?,?)").run(moveId, it.id, j.id, -qty, it.cost, req.user.id);
-    db.prepare("INSERT INTO job_items (id, job_id, kind, description, qty, unit_price) VALUES (?,?,'part',?,?,?)").run(uuid(), j.id, `${it.name}${it.part_number ? ` (${it.part_number})` : ''}`, qty, price);
-    event(j.id, 'part_used', `${qty} ${it.unit} ${it.name} from the store`, req.user.id);
+    // On the bill now; it leaves stock when the job is paid in full.
+    db.prepare("INSERT INTO job_items (id, job_id, kind, description, qty, unit_price) VALUES (?,?,'part',?,?,?)").run(moveId, j.id, `${it.name}${it.part_number ? ` (${it.part_number})` : ''}`, qty, price);
+    hold({ item: it, qty, jobId: j.id, jobItemId: moveId, userId: req.user.id });
+    event(j.id, 'part_reserved', `${qty} ${it.unit} ${it.name} reserved from the store (taken out of stock when paid)`, req.user.id);
     touch(j.id);
   })();
   res.status(201).json({ id: moveId, ...total(j.id) });
 }));
 
 module.exports = r;
+Object.assign(module.exports, { hold, available, reserved, settleIfPaid, settleHolds, releaseHolds });

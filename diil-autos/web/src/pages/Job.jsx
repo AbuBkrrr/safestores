@@ -348,7 +348,7 @@ function Parts({ j, act, prices }) {
     {(j.stock_used || []).map((m) => <div key={m.id} className="small">{when(m.created_at)} · {-m.qty} {m.unit} {m.name}</div>)}
     <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/stock/${f.item}/issue`, { id: uuid(), job_id: j.id, qty: Number(f.qty), unit_price: f.price }), prices ? 'Part taken from stock and added to the bill.' : 'Part taken from stock.').then(() => setF({ item: '', qty: 1, price: '' })); }}>
       <select value={f.item} onChange={(e) => setF({ ...f, item: e.target.value, price: '' })} required style={{ flex: 2, minWidth: 180 }}>
-        <option value="">Choose a part…</option>{(data || []).filter((i) => i.qty > 0).map((i) => <option key={i.id} value={i.id}>{i.name}{i.part_number ? ` (${i.part_number})` : ''} · {i.qty} {i.unit}{prices ? ` · ${money(i.price)}` : ''}</option>)}</select>
+        <option value="">Choose a part…</option>{(data || []).filter((i) => i.qty - (i.reserved || 0) > 0).map((i) => <option key={i.id} value={i.id}>{i.name}{i.part_number ? ` (${i.part_number})` : ''} · {i.qty - (i.reserved || 0)} {i.unit} free{prices ? ` · ${money(i.price)}` : ''}</option>)}</select>
       <input type="number" min="0.01" step="any" max={item?.qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} style={{ width: 80 }} />
       {prices && <input type="number" min="0" step="any" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={item ? `Price ${item.price}` : 'Price'} style={{ width: 120 }} />}
       <button className="btn">Use on this job</button></form>

@@ -53,7 +53,7 @@ function Items({ manage }) {
     </div>
     <div className="card scroll"><table><thead><tr><th>Item</th><th>Part no.</th><th>In stock</th>{manage && <th>Price</th>}<th>Location</th>{manage && <th />}</tr></thead><tbody>
       {(data || []).map((i) => <tr key={i.id}><td><b>{i.name}</b></td><td className="small">{i.part_number}</td>
-        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.qty} {i.unit}{i.low ? ' ⚠️' : ''}</td>{manage && <td>{money(i.price)}</td>}<td className="small">{i.location}</td>
+        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.qty} {i.unit}{i.low ? ' ⚠️' : ''}{i.reserved > 0 && <div className="small" style={{ color: 'var(--muted)', fontWeight: 500 }}>{i.reserved} reserved (unpaid) · {i.qty - i.reserved} free</div>}</td>{manage && <td>{money(i.price)}</td>}<td className="small">{i.location}</td>
         {manage && <td><button className="btn sm ghost" onClick={() => setEdit({ ...i })}>Edit / count</button></td>}</tr>)}
       {!(data || []).length && <tr><td colSpan={6} className="muted">No items yet.{manage ? ' Receive a delivery to add stock.' : ''}</td></tr>}
     </tbody></table></div>

@@ -100,7 +100,10 @@ test('the whole hand-over chain with emails', async () => {
   const used = await api.post(`/api/stock/${plug.id}/issue`).set(T).send({ id: moveId, job_id: j.id, qty: 4 });
   assert.equal(used.body.total, 14000);
   await api.post(`/api/stock/${plug.id}/issue`).set(T).send({ id: moveId, job_id: j.id, qty: 4 }); // replay: once
-  assert.equal((await api.get('/api/stock?q=SP-1').set(K)).body[0].qty, 4);
+  // Reserved for the job, not taken out of stock until it is paid.
+  const plugNow = (await api.get('/api/stock?q=SP-1').set(K)).body[0];
+  assert.deepEqual([plugNow.qty, plugNow.reserved], [8, 4]);
+  assert.equal((await api.post(`/api/stock/${plug.id}/issue`).set(T).send({ job_id: j.id, qty: 5 })).status, 400); // only 4 free
 
   // Quote → customer email; approval; work; done → store, reception and customer are told.
   await api.post(`/api/jobs/${j.id}/status`).set(T).send({ status: 'diagnosing' });
@@ -123,6 +126,8 @@ test('the whole hand-over chain with emails', async () => {
   assert.equal((await api.get('/api/jobs?at_cashier=1').set(C)).body[0].id, j.id);
   assert.ok((await api.get('/api/notifications').set(C)).body.items.some((n) => n.text.includes('pay and collect')));
   const pay = await api.post(`/api/jobs/${j.id}/payments`).set(C).send({ amount: 14000, method: 'pos', reference: 'POS-991' }); assert.equal(pay.status, 201);
+  const paidPlug = (await api.get('/api/stock?q=SP-1').set(K)).body[0];
+  assert.deepEqual([paidPlug.qty, paidPlug.reserved], [4, 0]); // paid in full: now out of stock
   assert.equal((await api.get(`/api/jobs/${j.id}`).set(C)).body.payments[0].receipt_no, `${j.number}-P1`);
   const code = (await api.get(`/api/jobs/${j.id}`).set(C)).body.release_code;
   const rel = await api.post(`/api/jobs/${j.id}/release`).set(C).send({ code, released_to: 'Musa' });
