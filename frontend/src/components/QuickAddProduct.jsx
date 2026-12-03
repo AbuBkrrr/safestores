@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import api from '../api/client.js';
 import { Alert } from './ui.jsx';
 import { lookOfFile, packLook, rankProducts } from '../utils/visualMatch.js';
+import { polishFile } from '../utils/photoPolish.js';
+import ProductCamera from './ProductCamera.jsx';
 
 /**
  * The fast way to add a product: photo, name, what it cost, what it sells
@@ -21,7 +23,13 @@ export default function QuickAddProduct({ storeId, categories = [], defaultUnit 
 
   // A photo of the item: shown, and checked against products the app already
   // knows by sight, so the same item isn't added twice.
-  const choosePhoto = async (file) => {
+  const [looks, setLooks] = useState([]); // views of the item from the live camera (for recognition at checkout)
+  const [cam, setCam] = useState(false);
+  const choosePhoto = async (raw, camLooks) => {
+    // Gallery / device-camera photos are tidied the same way as live-camera ones; recognition uses the original.
+    const file = raw && !camLooks ? await polishFile(raw) : raw;
+    setLooks(camLooks || []);
+    if (raw && !camLooks) lookOfFile(raw).then((l) => l && setLooks([l])).catch(() => {});
     setPhoto(file || null); setLike(null);
     setPreview((old) => { if (old) URL.revokeObjectURL(old); return file ? URL.createObjectURL(file) : ''; });
     if (!file) return;
@@ -33,7 +41,7 @@ export default function QuickAddProduct({ storeId, categories = [], defaultUnit 
         ]);
         known.current = { looks, byId: new Map(list.map((p) => [p.id, p])) };
       }
-      const look = await lookOfFile(file);
+      const look = camLooks?.[0] || await lookOfFile(raw);
       const ranked = look ? rankProducts(look, known.current.looks.filter((l) => known.current.byId.has(l.product_id))) : [];
       if (ranked[0] && ranked[0].score >= 0.85) setLike(known.current.byId.get(ranked[0].productId));
     } catch { /* recognition is a help, never a blocker */ }
@@ -65,8 +73,9 @@ export default function QuickAddProduct({ storeId, categories = [], defaultUnit 
       if (photo) {
         const fd = new FormData(); fd.append('photo', photo);
         await api.post(`/stores/${storeId}/products/${p.id}/photo`, fd).catch(() => {});
-        const look = await lookOfFile(photo);
-        if (look) api.post(`/stores/${storeId}/products/${p.id}/looks`, { sig: packLook(look) }).catch(() => {});
+        // Every view of the item is learnt, so the till camera knows it from more angles.
+        const views = looks.length ? looks : [await lookOfFile(photo)].filter(Boolean);
+        for (const look of views) api.post(`/stores/${storeId}/products/${p.id}/looks`, { sig: packLook(look) }).catch(() => {});
       }
       setDone(t('quickAdd.added', { name: p.name }));
       onAdded?.(p);
@@ -86,11 +95,12 @@ export default function QuickAddProduct({ storeId, categories = [], defaultUnit 
       <Alert type="success">{done}</Alert>
       <div className="form-group">
         <div className="flex" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <label htmlFor="qa-photo" className="btn secondary" style={{ display: 'inline-flex', gap: 6, cursor: 'pointer' }}>📷 {photo ? t('quickAdd.photoRetake') : t('quickAdd.photoTake')}</label>
+          <button type="button" className="btn secondary" style={{ display: 'inline-flex', gap: 6 }} onClick={() => setCam(true)}>📷 {photo ? t('quickAdd.photoRetake') : t('quickAdd.photoTake')}</button>
           <label htmlFor="qa-gallery" className="btn secondary" style={{ display: 'inline-flex', gap: 6, cursor: 'pointer' }}>🖼️ {t('quickAdd.photoGallery')}</label>
         </div>
         <input id="qa-photo" type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => choosePhoto(e.target.files?.[0])} />
         <input id="qa-gallery" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => choosePhoto(e.target.files?.[0])} />
+        {cam && <ProductCamera onShot={(file, l) => choosePhoto(file, l)} onClose={() => setCam(false)} onFallback={() => document.getElementById('qa-photo')?.click()} />}
         {preview && <img src={preview} alt="" style={{ display: 'block', marginTop: 8, maxWidth: 160, maxHeight: 160, borderRadius: 8, objectFit: 'cover' }} />}
         <span className="help-text">{t('quickAdd.photoHelp')}</span>
       </div>

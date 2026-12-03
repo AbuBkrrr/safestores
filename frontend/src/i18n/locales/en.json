@@ -2674,11 +2674,13 @@
     "helpShort": "Name, price and how many. Add a photo so it is easy to find.",
     "photoTake": "Take a photo of the product",
     "photoRetake": "Take another photo",
-    "photoHelp": "The camera learns what it looks like, so the cashier can scan it without a barcode.",
+    "photoHelp": "Tap Take a photo: the camera opens, the photo is tidied up automatically, and the till learns what the item looks like so the cashier can scan it at checkout without a barcode.",
     "looksLike": "This looks like {{name}}, which is already in your products. If it is the same item, receive stock for it instead of adding it again.",
     "expiry": "Expiry date (optional)",
     "expiryHelp": "For food, drinks, medicine… You get a warning before it expires.",
-    "photoGallery": "Choose from gallery"
+    "photoGallery": "Choose from gallery",
+    "cameraHint": "Put the product in the box, then tap the button. Plain background, good light.",
+    "shutter": "Take photo"
   },
   "shopper": {
     "title": "SAFE Stores Market",
