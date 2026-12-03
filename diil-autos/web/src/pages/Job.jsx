@@ -77,7 +77,7 @@ export default function Job() {
     {u.role !== 'cashier' && <Files j={j} act={act} tech={tech} />}
     {(front || store) && <Tags j={j} act={act} />}
     {(cash || is('storekeeper')) && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
-    <Timeline j={j} act={act} />
+    <Timeline j={j} act={act} owner={u.role === 'owner'} />
   </>);
 }
 
@@ -264,9 +264,9 @@ function Pay({ j, act, owner, canPay }) {
   </div>);
 }
 
-function Timeline({ j, act }) {
+function Timeline({ j, act, owner }) {
   const [n, setN] = useState('');
-  return (<div className="card"><h2>History</h2>
+  return (<div className="card"><h2>{owner ? 'History' : 'Notes'}</h2>
     <form className="row noprint" style={{ marginBottom: 10 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/notes`, { note: n })).then(() => setN('')); }}>
       <input value={n} onChange={(e) => setN(e.target.value)} placeholder="Add a note…" required style={{ flex: 1 }} /><button className="btn sm">Add</button></form>
     <div className="timeline">{[...j.events].reverse().map((e) => <div key={e.id}><b>{e.type.replace(/_/g, ' ')}</b> {e.note && `— ${e.note}`}<div className="small muted">{when(e.created_at)} · {e.user_name || ''}</div></div>)}</div>
@@ -360,13 +360,15 @@ function VerifyCard({ j }) {
 /** Technician: price the labour for this job. The quote (with store parts) goes to the customer to approve. */
 function Labour({ j, act, closed }) {
   const [f, setF] = useState({ description: '', unit_price: '' });
-  const sum = j.items.reduce((a, i) => a + i.qty * i.unit_price, 0);
+  const labour = j.items.filter((i) => i.kind === 'labour');
+  const sum = labour.reduce((a, i) => a + i.qty * i.unit_price, 0);
   const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), kind: 'labour', description: f.description, qty: 1, unit_price: Number(f.unit_price) }), 'Labour added.').then(() => setF({ description: '', unit_price: '' })); };
-  return (<div className="card"><h2>🧰 Labour cost</h2>
-    <p className="small muted">Price your work here. Parts you take from the store are added for you. When ready, press “Send quote to the customer”: they get an email with an Approve button, and you are told when they approve.</p>
-    {j.items.length > 0 && <table><tbody>{j.items.map((i) => <tr key={i.id}><td>{i.description}</td><td>{money(i.qty * i.unit_price)}</td>
-      <td>{!closed && !j.approved_at && <button className="btn sm ghost" onClick={() => act(() => write('DELETE', `/items/${i.id}`))}>✕</button>}</td></tr>)}
-      <tr><td><b>Labour total</b></td><td><b>{money(sum)}</b></td><td /></tr></tbody></table>}
+  return (<div className="card"><h2>🧰 Quote: labour & parts</h2>
+    <p className="small muted">Price your labour here; parts you take from the store (and any added by reception) are on the quote too. When ready, press “Send quote to the customer”: they get an email with everything on it and an Approve button.</p>
+    {j.items.length > 0 && <table><tbody>{j.items.map((i) => <tr key={i.id}><td>{i.description} <span className="muted small">{i.kind}{i.qty !== 1 ? ` × ${i.qty}` : ''}</span></td>
+      <td>{i.kind === 'labour' ? money(i.qty * i.unit_price) : <span className="muted small">store price</span>}</td>
+      <td>{i.kind === 'labour' && !closed && !j.approved_at && <button className="btn sm ghost" onClick={() => act(() => write('DELETE', `/items/${i.id}`))}>✕</button>}</td></tr>)}
+      <tr><td><b>Your labour</b></td><td><b>{money(sum)}</b></td><td /></tr></tbody></table>}
     {j.approved_at && <p className="ok">✅ Customer approved {when(j.approved_at)} ({j.approved_by}). Start work.</p>}
     {!closed && !j.approved_at && <form className="row" onSubmit={add} style={{ marginTop: 8 }}>
       <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. Wiring repair, ECU programming" required style={{ flex: 2, minWidth: 180 }} />

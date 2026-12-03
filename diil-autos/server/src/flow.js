@@ -10,7 +10,8 @@ const { S, wrap, event, touch, PLACE_ROLE, PLACE_NAME, notify, emailCustomer, ap
 
 const r = express.Router();
 const myPlace = (u) => Object.keys(PLACE_ROLE).find((p) => PLACE_ROLE[p] === u.role);
-const canAccept = (h, u) => u.role === 'owner' || h.to_user_id === u.id || (!h.to_user_id && PLACE_ROLE[h.to_place] === u.role);
+// Only the person / role it is handed to can accept it (store → store manager, workshop → technician, reception → receptionist).
+const canAccept = (h, u) => h.to_user_id === u.id || (!h.to_user_id && PLACE_ROLE[h.to_place] === u.role);
 
 r.post('/jobs/:id/handover', wrap((req, res) => {
   const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(req.params.id);
@@ -106,6 +107,20 @@ r.post('/jobs/:id/email', allow('owner', 'receptionist', 'cashier'), wrap(async 
   if (!out.sent) return res.status(400).json({ error: out.reason });
   res.json(out);
 }));
+
+// Store: every customer car / device the store manager has signed for (with its tags), and those on the way.
+r.get('/store/customer-items', allow('owner', 'storekeeper'), (req, res) => {
+  const jobs = db.prepare(`SELECT j.id, j.number, j.status, j.bay, j.complaint, j.created_at, j.custody, h.name AS held_by, c.name AS customer_name,
+      v.kind, v.make, v.model, v.year, v.plate, v.device_type, v.serial_number,
+      (SELECT MAX(accepted_at) FROM handovers x WHERE x.job_id = j.id AND x.to_place = 'store' AND x.status = 'accepted') AS in_store_since
+    FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN vehicles v ON v.id = j.vehicle_id LEFT JOIN users h ON h.id = j.custody_user_id
+    WHERE j.custody = 'store' AND j.status NOT IN ('released', 'cancelled') ORDER BY j.updated_at DESC`).all();
+  const tagsOf = db.prepare('SELECT code, label, location FROM tags WHERE job_id = ? ORDER BY created_at');
+  const coming = db.prepare(`SELECT h.id, h.created_at, h.note, j.id AS job_id, j.number, v.kind, v.make, v.model, v.plate, v.device_type, f.name AS from_name
+    FROM handovers h JOIN jobs j ON j.id = h.job_id JOIN vehicles v ON v.id = j.vehicle_id LEFT JOIN users f ON f.id = h.from_user_id
+    WHERE h.status = 'pending' AND h.to_place = 'store' ORDER BY h.created_at`).all();
+  res.json({ in_store: jobs.map((j) => ({ ...j, tags: tagsOf.all(j.id) })), coming });
+});
 
 // Enquiries from the public page.
 r.get('/enquiries', allow('owner', 'receptionist'), (req, res) => res.json(db.prepare(`SELECT e.*, u.name AS handled_name FROM enquiries e LEFT JOIN users u ON u.id = e.handled_by
