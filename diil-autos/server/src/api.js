@@ -332,6 +332,7 @@ r.post('/jobs/:id/status', wrap(async (req, res) => {
   const extra = status === 'approved' ? ', approved_at = ?, approved_by = ?' : status === 'ready' ? ', ready_at = ?' : '';
   const vals = status === 'approved' ? [now(), S(approved_by, 200) || 'in person'] : status === 'ready' ? [now()] : [];
   db.prepare(`UPDATE jobs SET status = ?${extra}, updated_at = ? WHERE id = ?`).run(status, ...vals, now(), j.id);
+  if (status === 'cancelled') require('./stock').releaseHolds({ jobId: j.id }); // reserved parts go back to free stock
   event(j.id, status, S(note, 2000) || (status === 'approved' ? `Customer approved (${S(approved_by, 200) || 'in person'})` : null), req.user.id);
   if (status === 'awaiting_approval') {
     const mailed = await emailCustomer(j.id, 'quote', { approve_url: approveUrl(j.id) });
@@ -364,7 +365,7 @@ r.post('/jobs/:id/items', allow('owner', 'receptionist', 'technician', 'cashier'
 r.delete('/items/:id', allow('owner'), (req, res) => { // only the owner deletes anything
   const it = db.prepare('SELECT job_id, kind FROM job_items WHERE id = ?').get(req.params.id);
   if (!it) return res.status(404).json({ error: 'Not found' });
-  db.prepare('DELETE FROM job_items WHERE id = ?').run(req.params.id); touch(it.job_id);
+  db.prepare('DELETE FROM job_items WHERE id = ?').run(req.params.id); require('./stock').releaseHolds({ jobItemId: req.params.id }); touch(it.job_id);
   res.json(total(it.job_id));
 });
 
@@ -378,6 +379,7 @@ r.post('/jobs/:id/payments', allow('owner', 'cashier', 'receptionist'), wrap((re
   const receiptNo = `${jobNo}-P${db.prepare('SELECT COUNT(*) AS n FROM payments WHERE job_id = ?').get(req.params.id).n + 1}`;
   const r1 = db.prepare('INSERT INTO payments (id, job_id, amount, method, reference, receipt_no, user_id) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
     .run(id, req.params.id, amount, b.method, S(b.reference, 120), receiptNo, req.user.id);
+  if (r1.changes) require('./stock').settleIfPaid({ jobId: req.params.id }, req.user.id); // paid in full: reserved parts leave stock
   if (r1.changes) { event(req.params.id, 'payment', `${receiptNo}: paid ${amount.toLocaleString()} by ${b.method}${S(b.reference) ? ` (ref ${S(b.reference, 60)})` : ''}`, req.user.id); touch(req.params.id); audit(req.user.id, 'payment', 'job', req.params.id, amount); emailCustomer(req.params.id, 'payment', { last_payment: amount }); }
   res.status(201).json({ id, ...total(req.params.id) });
 }));
@@ -395,6 +397,7 @@ r.post('/jobs/:id/release', allow('owner', 'receptionist', 'cashier', 'storekeep
   db.prepare('INSERT INTO custody_log (id, job_id, from_place, to_place, given_by, note) VALUES (?,?,?,?,?,?)').run(uuid(), j.id, j.custody, 'customer', req.user.id, `Collected by ${S(b.released_to, 120) || 'the customer'}`);
   db.prepare("UPDATE handovers SET status = 'cancelled' WHERE job_id = ? AND status = 'pending'").run(j.id);
   event(j.id, 'released', `Handed to ${S(b.released_to, 120) || 'customer'}${t.balance > 0.009 ? ` with ${t.balance} unpaid (owner)` : ''}`, req.user.id);
+  require('./stock').settleHolds({ jobId: j.id }, req.user.id); // handed over: its parts have left the store
   emailCustomer(j.id, 'invoice');
   db.prepare("UPDATE tags SET location = 'With customer' WHERE job_id = ?").run(j.id);
   audit(req.user.id, 'job.released', 'job', j.id);

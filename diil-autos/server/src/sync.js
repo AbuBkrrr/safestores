@@ -14,7 +14,7 @@ const { db, now, FILES_DIR } = require('./db');
 // Synced tables, parents before children, with their key column.
 const TABLES = [['users', 'id'], ['customers', 'id'], ['vehicles', 'id'], ['jobs', 'id'], ['job_events', 'id'], ['job_items', 'id'], ['payments', 'id'],
   ['attachments', 'id'], ['ecu_records', 'id'], ['key_records', 'id'], ['tags', 'code'], ['handovers', 'id'], ['notifications', 'id'],
-  ['stock_items', 'id'], ['stock_receipts', 'id'], ['stock_moves', 'id'], ['enquiries', 'id'], ['sales', 'id'], ['sale_items', 'id'], ['sale_payments', 'id'], ['custody_log', 'id']];
+  ['stock_items', 'id'], ['stock_receipts', 'id'], ['stock_moves', 'id'], ['enquiries', 'id'], ['sales', 'id'], ['sale_items', 'id'], ['sale_payments', 'id'], ['custody_log', 'id'], ['stock_holds', 'id']];
 const PK = Object.fromEntries(TABLES);
 
 db.exec(`CREATE TABLE IF NOT EXISTS sync_log (seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT NOT NULL, pk TEXT NOT NULL, op TEXT NOT NULL,

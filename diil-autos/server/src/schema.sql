@@ -336,3 +336,17 @@ CREATE TABLE IF NOT EXISTS custody_log (
   at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_custody_log_at ON custody_log(at);
+
+-- Stock reserved for an unpaid sale or job: taken out of stock only once it is paid in full.
+CREATE TABLE IF NOT EXISTS stock_holds (
+  id TEXT PRIMARY KEY,
+  item_id TEXT NOT NULL REFERENCES stock_items(id),
+  qty REAL NOT NULL,
+  unit_cost REAL,
+  sale_id TEXT REFERENCES sales(id) ON DELETE CASCADE,
+  job_id TEXT REFERENCES jobs(id) ON DELETE CASCADE,
+  job_item_id TEXT,
+  user_id TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_stock_holds_item ON stock_holds(item_id);
