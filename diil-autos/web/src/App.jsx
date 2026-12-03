@@ -5,6 +5,7 @@ import { Chip, Err, Field, useData, QrScanner, EmailConfirm, PasswordInput } fro
 import Home from './pages/Home.jsx';
 import Stock from './pages/Stock.jsx';
 import Security from './pages/Security.jsx';
+import Sales, { Sale, PrintSale } from './pages/Sales.jsx';
 import CheckIn from './pages/CheckIn.jsx';
 import Job from './pages/Job.jsx';
 import { Jobs, Vehicles, Vehicle, Customers, Customer } from './pages/Lists.jsx';
@@ -19,11 +20,11 @@ function SyncBadge() {
 
 // Each role sees the tabs for its own job.
 const NAV = {
-  owner: [['/home', 'Dashboard'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/stock', 'Store'], ['/vehicles', 'Vehicles'], ['/customers', 'Customers'], ['/scan', '🔍 Scan'], ['/staff', 'Staff'], ['/backups', 'Backups']],
-  receptionist: [['/home', 'Reception'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/customers', 'Customers'], ['/vehicles', 'Vehicles'], ['/scan', '🔍 Scan']],
+  owner: [['/home', 'Dashboard'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/sales', '🛒 Sales'], ['/stock', 'Store'], ['/vehicles', 'Vehicles'], ['/customers', 'Customers'], ['/scan', '🔍 Scan'], ['/staff', 'Staff'], ['/backups', 'Backups']],
+  receptionist: [['/home', 'Reception'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/sales', '🛒 Sales'], ['/customers', 'Customers'], ['/vehicles', 'Vehicles'], ['/scan', '🔍 Scan']],
   technician: [['/home', 'My work'], ['/jobs', 'Jobs'], ['/vehicles', 'Vehicles'], ['/stock', 'Parts'], ['/scan', '🔍 Scan']],
   storekeeper: [['/home', 'Store'], ['/stock', 'Stock'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
-  cashier: [['/home', 'Till'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
+  cashier: [['/home', 'Till'], ['/jobs', 'Jobs'], ['/sales', '🛒 Sales'], ['/scan', '🔍 Scan']],
 };
 export const can = (...roles) => roles.includes(me()?.role);
 
@@ -268,12 +269,15 @@ export default function App() {
   return (<Routes>
     <Route path="/login" element={<Login />} />
     <Route path="/print/:id/:what" element={authed ? <Print /> : <Navigate to="/login" />} />
+    <Route path="/print-sale/:id/:what" element={authed ? <PrintSale /> : <Navigate to="/login" />} />
     <Route path="*" element={authed ? <Shell><Routes>
       <Route path="/home" element={<Home />} />
       <Route path="/" element={<Navigate to="/home" replace />} />
       <Route path="/check-in" element={can('owner', 'receptionist') ? <CheckIn /> : <Navigate to="/home" />} />
       <Route path="/stock" element={<Stock />} />
       <Route path="/security" element={<Security />} />
+      <Route path="/sales" element={can('owner', 'receptionist', 'cashier') ? <Sales /> : <Navigate to="/home" />} />
+      <Route path="/sales/:id" element={<Sale />} />
       <Route path="/jobs" element={<Jobs />} />
       <Route path="/jobs/:id" element={<Job />} />
       <Route path="/vehicles" element={<Vehicles />} />

@@ -71,7 +71,9 @@ ${j.promised_at ? `<p>Expected ready: <b>${esc(new Date(j.promised_at).toLocaleS
 ${j.items_left ? `<p>Items left in the car: ${esc(j.items_left)}</p>` : ''}
 <p style="border:2px dashed #0b4fd6;border-radius:8px;padding:10px 12px">Release code: <b style="font-size:20px;letter-spacing:3px">${esc(j.release_code)}</b><br><span style="color:#64748b;font-size:13px">Keep this code. It is needed to collect your ${j.kind === 'device' ? 'device' : 'car'}.</span></p>
 <p>We will email you when the quote is ready and when the work is done.</p>`],
-    quote: [`Quote for job ${j.number}`, 'Your quote is ready', `${head}${j.diagnosis ? `<p><b>What we found:</b> ${esc(j.diagnosis)}</p>` : ''}${items}<p>Please call or WhatsApp us to approve the work.</p>`],
+    quote: [`Quote for job ${j.number}: please approve`, 'Your quote is ready', `${head}${j.diagnosis ? `<p><b>What we found:</b> ${esc(j.diagnosis)}</p>` : ''}${items}
+${j.approve_url ? `<p style="text-align:center;margin:22px 0"><a href="${esc(j.approve_url)}" style="background:#16a34a;color:#fff;text-decoration:none;font-weight:700;padding:14px 26px;border-radius:10px;display:inline-block">✔ Review &amp; approve the quote</a></p>
+<p style="color:#64748b;font-size:13px">Work starts as soon as you approve. You can also decline there, or call / WhatsApp us.</p>` : '<p>Please call or WhatsApp us to approve the work.</p>'}`],
     ready: [`Job ${j.number} is ready for pickup`, 'Ready for pickup ✅', `${head}<p>The work is done and your ${j.kind === 'device' ? 'device' : 'car'} is ready to collect.</p>${items}<p>Bring your release code${j.balance > 0 ? ` and the balance of <b>${naira(j.balance)}</b>` : ''}.</p>`],
     payment: [`Payment received for job ${j.number}`, 'Payment received', `${head}<p>Thank you. We have received <b>${naira(j.last_payment)}</b>.</p>${items}`],
     invoice: [`Invoice for job ${j.number}`, j.status === 'released' ? 'Invoice / receipt' : 'Invoice', `${head}${items}${j.status === 'released' ? `<p>Collected ${esc(new Date(j.released_at).toLocaleString('en-NG'))}${j.warranty_days ? ` · warranty ${j.warranty_days} days` : ''}. Thank you for choosing DiiL Autos.</p>` : ''}`],

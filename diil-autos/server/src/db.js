@@ -40,6 +40,7 @@ addCol('customers', 'email_verified', 'INTEGER NOT NULL DEFAULT 0');
 addCol('jobs', 'custody', "TEXT NOT NULL DEFAULT 'reception'");
 addCol('jobs', 'custody_user_id', 'TEXT REFERENCES users(id)');
 addCol('jobs', 'at_cashier_at', 'TEXT');
+addCol('jobs', 'wait_take', 'INTEGER NOT NULL DEFAULT 0');
 addCol('payments', 'receipt_no', 'TEXT');
 addCol('users', 'deleted_at', 'TEXT'); // removed staff keep their history (who checked in, who was paid…) // DA-000123-P1, DA-000123-P2…
 db.exec(`CREATE INDEX IF NOT EXISTS idx_attachments_vehicle ON attachments(vehicle_id, created_at);

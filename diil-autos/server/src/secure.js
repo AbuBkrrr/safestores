@@ -29,4 +29,7 @@ const verify = (token) => jwt.verify(token, JWT_SECRET);
 const signEmailToken = (email) => jwt.sign({ em: email, p: 'email' }, JWT_SECRET, { expiresIn: '2h' });
 const verifyEmailToken = (t) => { try { const p = jwt.verify(String(t || ''), JWT_SECRET); return p.p === 'email' ? p.em : null; } catch { return null; } };
 
-module.exports = { encrypt, decrypt, sign, verify, signEmailToken, verifyEmailToken };
+// Signature for the customer's "approve the quote" link in the email.
+const approveSig = (jobId) => crypto.createHmac('sha256', JWT_SECRET).update(`approve:${jobId}`).digest('base64url').slice(0, 32);
+
+module.exports = { encrypt, decrypt, sign, verify, signEmailToken, verifyEmailToken, approveSig };

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { get, write, upload, uuid, vehicleName } from '../api.js';
 import { Err, Field, SignaturePad, CameraButton, EmailConfirm } from '../components/ui.jsx';
 
@@ -15,7 +15,17 @@ export default function CheckIn() {
   const [job, setJob] = useState({ complaint: '', mileage: '', fuel_level: '', items_left: '', damage_notes: '', bay: '', promised_at: '' });
   const [tags, setTags] = useState(['Car key']); const [photos, setPhotos] = useState([]); const [sig, setSig] = useState(null);
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false); const [done, setDone] = useState(null);
-  const [opt, setOpt] = useState({ send_to_store: true, send_email: true });
+  const [opt, setOpt] = useState({ send_to_store: true, send_email: true, wait_take: false });
+  // Opened from a returning customer (reception's customer search): customer, and the car if chosen, filled in.
+  const [sp] = useSearchParams();
+  useEffect(() => {
+    const cid = sp.get('customer'); if (!cid) return;
+    get(`/customers/${cid}`).then((full) => {
+      setCust((x) => ({ ...x, id: full.id, name: full.name || '', phone: full.phone || '', email: full.email || '', email_verified: !!full.email_verified, address: full.address || '' }));
+      setExistingVehicles(full.vehicles || []);
+      const v = (full.vehicles || []).find((x) => x.id === sp.get('vehicle')); if (v) setVeh((x) => ({ ...x, ...v }));
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const search = async (e) => {
     e.preventDefault(); setErr(null);
@@ -115,7 +125,10 @@ export default function CheckIn() {
       <p className="small muted">The customer agrees the details above are correct.</p>
       <SignaturePad onChange={setSig} />
       <h2 style={{ marginTop: 16 }}>6. After check-in</h2>
-      <label className="row" style={{ fontWeight: 500 }}><input type="checkbox" style={{ width: 'auto' }} checked={opt.send_to_store} onChange={(e) => setOpt({ ...opt, send_to_store: e.target.checked })} /> Hand it to the store manager now (they accept it on their screen)</label>
+      {[['store', 'Leave it with us: hand it to the store manager now (they accept it on their screen)'], ['wait', '⏱ Wait & take: the customer waits; it goes straight to a technician and comes back to reception (no store)'], ['keep', 'Keep it at reception for now']].map(([k, label]) => (
+        <label key={k} className="row" style={{ fontWeight: 500 }}><input type="radio" name="route" style={{ width: 'auto' }}
+          checked={(opt.wait_take ? 'wait' : opt.send_to_store ? 'store' : 'keep') === k}
+          onChange={() => setOpt({ ...opt, wait_take: k === 'wait', send_to_store: k === 'store' })} /> {label}</label>))}
       <label className="row" style={{ fontWeight: 500 }}><input type="checkbox" style={{ width: 'auto' }} checked={opt.send_email} disabled={!cust.email_verified} onChange={(e) => setOpt({ ...opt, send_email: e.target.checked })} />
         Email the job card to the customer {!cust.email_verified && <span className="muted small">(confirm their email above first)</span>}</label>
     </div>
