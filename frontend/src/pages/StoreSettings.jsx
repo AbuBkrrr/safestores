@@ -138,7 +138,7 @@ export default function StoreSettings() {
       </form>
       {/* Storefront payments settle straight to the store's bank (web edition only). */}
       {import.meta.env.VITE_EDITION !== 'desktop' && ['admin', 'manager'].includes(user?.role) && <div className="mt-1"><StoreLogoCard onToast={showToast} /></div>}
-      <div className="mt-1"><OnlinePaymentsCard onToast={showToast} /></div>
+      <div className="mt-1" id="payments"><OnlinePaymentsCard onToast={showToast} autoLink={window.location.hash === '#payments'} /></div>
       {import.meta.env.VITE_EDITION !== 'desktop' && user?.role === 'admin' && <div className="mt-1"><OnsiteLockCard /></div>}
       {import.meta.env.VITE_EDITION !== 'desktop' && !import.meta.env.VITE_BRAND_NAME && ['admin', 'manager'].includes(user?.role) && <div className="mt-1"><StoreAppsCard storeId={user.storeId} /></div>}
       <Toast {...(toast || {})} />

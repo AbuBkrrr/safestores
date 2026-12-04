@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import api from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import GetPaidCard from '../components/GetPaidCard.jsx';
 import { Metric, Alert } from '../components/ui.jsx';
 import { useCurrency } from '../context/CurrencyContext.jsx';
 import GettingStarted from '../components/GettingStarted.jsx';
@@ -80,6 +81,7 @@ function StoreDashboard() {
         <button className="btn secondary" onClick={shareSummary} disabled={!summary}>{t('dashboard.shareSummary')}</button>
       </div>
       <GettingStarted />
+      <GetPaidCard />
       <BusinessPanel storeId={user.storeId} />
       {import.meta.env.VITE_EDITION !== 'desktop' && !import.meta.env.VITE_BRAND_NAME && ['admin', 'manager'].includes(user?.role) && user?.storeId && (
         <StoreAppsCard storeId={user.storeId} />
