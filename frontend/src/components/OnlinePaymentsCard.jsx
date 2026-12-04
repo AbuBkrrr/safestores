@@ -9,7 +9,7 @@ import { Alert } from './ui.jsx';
  * shopper payments are split by Paystack and settled straight to it — the
  * platform never holds the money. Only the last 4 digits are kept.
  */
-export default function OnlinePaymentsCard({ onToast }) {
+export default function OnlinePaymentsCard({ onToast, autoLink }) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const base = `/stores/${user.storeId}/payouts`;
@@ -72,6 +72,13 @@ export default function OnlinePaymentsCard({ onToast }) {
     setError('');
     try { setP((await api.patch(base, { [key]: value })).data); } catch (err) { setError(err.response?.data?.error || t('common.errorGeneric')); }
   };
+
+  // Came from the dashboard's "Get paid straight to your bank": open the link form at once.
+  useEffect(() => {
+    if (autoLink && p && !p.connected && isAdmin && p.gatewayConfigured && p.currencySupported && !editing) {
+      startEdit(); setTimeout(() => document.getElementById('payments')?.scrollIntoView({ behavior: 'smooth' }), 100);
+    }
+  }, [autoLink, p?.connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!p) return null;
   const trv = tr ?? { bankName: p.transfer_bank_name || '', accountNumber: p.transfer_account_number || '', accountName: p.transfer_account_name || '', note: p.transfer_note || '' };
