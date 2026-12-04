@@ -80,8 +80,14 @@ export default function OnlinePaymentsCard({ onToast, autoLink }) {
     }
   }, [autoLink, p?.connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The transfer form picks from the bank list so the account can be checked with the bank.
+  useEffect(() => {
+    if (isAdmin && p?.gatewayConfigured && p?.currencySupported && !banks.length) api.get(`${base}/banks`).then((r) => setBanks(r.data)).catch(() => {});
+  }, [p?.gatewayConfigured]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!p) return null;
-  const trv = tr ?? { bankName: p.transfer_bank_name || '', accountNumber: p.transfer_account_number || '', accountName: p.transfer_account_name || '', note: p.transfer_note || '' };
+  const verifyOn = p.gatewayConfigured && p.currencySupported;
+  const trv = tr ?? { bankCode: p.transfer_bank_code || '', bankName: p.transfer_bank_name || '', accountNumber: p.transfer_account_number || '', accountName: p.transfer_account_name || '', note: p.transfer_note || '' };
   const unavailable = !p.gatewayConfigured ? t('paymentsCard.notConfigured') : !p.currencySupported ? t('paymentsCard.currencyUnsupported', { currency: p.currency }) : '';
 
   return (
@@ -130,14 +136,24 @@ export default function OnlinePaymentsCard({ onToast, autoLink }) {
           <strong>🏦 {t('paymentsCard.transferTitle')}</strong>
           <p className="help-text">{t('paymentsCard.transferHelp')}</p>
           <div className="grid grid-2">
-            <div className="form-group"><label htmlFor="tr-bank">{t('paymentsCard.bank')}</label><input id="tr-bank" value={trv.bankName} onChange={(e) => setTr({ ...trv, bankName: e.target.value })} placeholder="e.g. GTBank, Opay, Moniepoint" /></div>
+            <div className="form-group"><label htmlFor="tr-bank">{t('paymentsCard.bank')}</label>
+              {verifyOn
+                ? <select id="tr-bank" value={trv.bankCode} onChange={(e) => setTr({ ...trv, bankCode: e.target.value, bankName: banks.find((b) => b.code === e.target.value)?.name || '' })}>
+                    <option value="">—</option>
+                    {banks.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
+                  </select>
+                : <input id="tr-bank" value={trv.bankName} onChange={(e) => setTr({ ...trv, bankName: e.target.value })} placeholder="e.g. GTBank, Opay, Moniepoint" />}
+            </div>
             <div className="form-group"><label htmlFor="tr-acct">{t('paymentsCard.accountNumber')}</label><input id="tr-acct" inputMode="numeric" value={trv.accountNumber} onChange={(e) => setTr({ ...trv, accountNumber: e.target.value.replace(/[^0-9A-Za-z-]/g, '') })} /></div>
-            <div className="form-group"><label htmlFor="tr-name">{t('paymentsCard.transferAccountName')}</label><input id="tr-name" value={trv.accountName} onChange={(e) => setTr({ ...trv, accountName: e.target.value })} /></div>
+            <div className="form-group"><label htmlFor="tr-name">{t('paymentsCard.transferAccountName')}</label><input id="tr-name" value={trv.accountName} readOnly={verifyOn} placeholder={verifyOn ? t('paymentsCard.transferNameFromBank') : ''} onChange={(e) => setTr({ ...trv, accountName: e.target.value })} /></div>
             <div className="form-group"><label htmlFor="tr-note">{t('paymentsCard.transferNote')}</label><input id="tr-note" value={trv.note} onChange={(e) => setTr({ ...trv, note: e.target.value })} placeholder={t('paymentsCard.transferNotePh')} /></div>
           </div>
+          {p.transfer_account_number && !tr && (p.transfer_verified_at
+            ? <p className="help-text">✅ {t('paymentsCard.transferVerified')}</p>
+            : verifyOn && <Alert type="info">⚠ {t('paymentsCard.transferNotVerified')}</Alert>)}
           <div className="flex" style={{ gap: 8 }}>
             {trError && <Alert type="error">{trError}</Alert>}
-            <button type="button" className="btn small" onClick={() => saveTransfer()}>{t('paymentsCard.transferSave')}</button>
+            <button type="button" className="btn small" onClick={() => saveTransfer()}>{verifyOn ? t('paymentsCard.transferCheckSave') : t('paymentsCard.transferSave')}</button>
           </div>
         </div>
       )}
