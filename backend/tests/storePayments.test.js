@@ -292,4 +292,23 @@ describe('Payment confirmed even when "Pay now" was tapped more than once', () =
     expect((await confirmOrderPayment('SS-OTHER', c.id)).ok).toBe(false);
     mockPaystack.verifySplitTransaction.mockReset();
   });
+
+  it('bank-transfer details are checked with the bank: wrong account refused, name comes from the bank', async () => {
+    const s = await createActiveStoreWithAdmin();
+    const base = `/api/stores/${s.store.id}/payouts`;
+    const bad = await request().patch(base).set(A(s.token)).send({ transferEnabled: true, transfer: { bankCode: '058', bankName: 'Test Bank', accountNumber: '0000000000', accountName: 'Anything' } });
+    expect(bad.status).toBe(400);
+    expect((await request().patch(base).set(A(s.token)).send({ transfer: { bankName: 'Test Bank', accountNumber: '0123456789', accountName: 'X' } })).body.code).toBe('BANK_REQUIRED');
+    const ok = await request().patch(base).set(A(s.token)).send({ transfer: { bankCode: '058', bankName: 'Test Bank', accountNumber: '0123456789', accountName: 'Typed Fake Name' } });
+    expect(ok.status).toBe(200);
+    expect(ok.body.transfer_account_name).toBe('MAMA PUT STORES LTD');
+    expect(ok.body.transfer_verified_at).toBeTruthy();
+    // A note change keeps the check; enabling works.
+    const on = await request().patch(base).set(A(s.token)).send({ transfer: { note: 'Send proof' }, transferEnabled: true });
+    expect(on.status).toBe(200);
+    expect(on.body.transfer_verified_at).toBeTruthy();
+    // An old, never-checked account is not shown to shoppers until checked.
+    await pool.query('UPDATE stores SET transfer_verified_at = NULL WHERE id = $1', [s.store.id]);
+    expect((await request().patch(base).set(A(s.token)).send({ transfer: {}, transferEnabled: true })).body.code).toBe('TRANSFER_NOT_VERIFIED');
+  });
 });

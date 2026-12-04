@@ -1892,7 +1892,11 @@
     "transferSaved": "Bank transfer details saved",
     "acceptTransfer": "Accept bank transfer on my storefront",
     "noConnection": "Could not reach the server. Check your internet and try again.",
-    "onlineNeedsLink": "To take card and online payments, first link the bank account Paystack pays your sales into. Your bank-transfer details above are only shown to shoppers; they are not linked to Paystack."
+    "onlineNeedsLink": "To take card and online payments, first link the bank account Paystack pays your sales into. Your bank-transfer details above are only shown to shoppers; they are not linked to Paystack.",
+    "transferNameFromBank": "Filled in by your bank",
+    "transferVerified": "Checked with the bank — shoppers see this exact name.",
+    "transferNotVerified": "Not checked with the bank yet. Choose your bank, enter the number and press Check & save — transfers are shown to shoppers only after this.",
+    "transferCheckSave": "Check with bank & save"
   },
   "settlementsPage": {
     "title": "Settlements",
