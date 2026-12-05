@@ -4,44 +4,101 @@
 const { execFile } = require('child_process');
 const fs = require('fs');
 
+const path = require('path');
 const exec = (cmd, args, timeout = 90000) => new Promise((resolve, reject) => execFile(cmd, args, { timeout, maxBuffer: 8 * 1024 * 1024 }, (err, out) => (err ? reject(err) : resolve(String(out)))));
+
+// Two engines: the server's installed tools (ImageMagick + Tesseract), or, where they
+// are not installed (the Windows app), the same steps in JavaScript that work offline.
+let tools; // cached: { magick, tesseract }
+async function installed() {
+  if (tools) return tools;
+  const has = (cmd) => exec(cmd, ['--version'], 10000).then(() => true, () => false);
+  tools = process.env.DIIL_OCR_JS === '1' ? { magick: false, tesseract: false } : { magick: await has('convert'), tesseract: await has('tesseract') };
+  return tools;
+}
 
 /**
  * Clean the photo like a scanner would: grey, shadows and paper colour flattened to white
  * (only the printing stays), straightened, background around the page trimmed.
- * Then make a clean, searchable PDF of it. Returns { image, pdf } (paths), or null when the
- * server has no ImageMagick (the original photo is read instead).
+ * Returns the clean PNG's path, or null if the photo could not be cleaned.
  */
 async function clean(file) {
-  const image = `${file}-clean.png`; const base = `${file}-clean`;
-  try {
-    await exec('convert', [file, '-auto-orient', '-resize', '2400x2400>', '-colorspace', 'Gray',
-      '(', '+clone', '-blur', '0x25', ')', '-compose', 'Divide_Src', '-composite', '-compose', 'Over', // flat-field: shadows and paper colour → white
-      '-level', '10%,90%', '-background', 'white', '-deskew', '40%', '+repage', // straighten
-      '-fuzz', '10%', '-trim', '+repage', '-bordercolor', 'white', '-border', '30', image], 60000); // cut the background around the page
-  } catch { return null; }
-  let pdf = null;
-  try { await exec('tesseract', [image, base, '--psm', '4', '-l', 'eng', 'pdf']); if (fs.existsSync(`${base}.pdf`)) pdf = `${base}.pdf`; } catch { /* the clean image is still used */ }
-  return { image, pdf };
+  const image = `${file}-clean.png`;
+  if ((await installed()).magick) {
+    try {
+      await exec('convert', [file, '-auto-orient', '-resize', '2400x2400>', '-colorspace', 'Gray',
+        '(', '+clone', '-blur', '0x25', ')', '-compose', 'Divide_Src', '-composite', '-compose', 'Over', // flat-field: shadows and paper colour → white
+        '-level', '10%,90%', '-background', 'white', '-deskew', '40%', '+repage', // straighten
+        '-fuzz', '10%', '-trim', '+repage', '-bordercolor', 'white', '-border', '30', image], 60000); // cut the background around the page
+      return image;
+    } catch { /* try the JavaScript clean-up */ }
+  }
+  try { return require('./scanclean').cleanImage(file, image) ? image : null; } catch { return null; }
 }
 
-function run(file, psm) {
-  return new Promise((resolve, reject) => {
-    execFile('tesseract', [file, 'stdout', '--psm', psm, '-l', 'eng'], { timeout: 90000, maxBuffer: 8 * 1024 * 1024 }, (err, out) => {
-      if (err) return reject(Object.assign(new Error(err.code === 'ENOENT' ? 'Invoice reading is not installed on the server' : 'The invoice could not be read. Take a clearer, flat photo.'), { status: err.code === 'ENOENT' ? 503 : 422 }));
-      resolve(String(out));
+// ---- Tesseract in JavaScript (tesseract.js + the English data shipped with the app; no internet needed)
+let jsWorker = null; let idle = null;
+// Inside the Windows app the reader's files are unpacked next to app.asar (worker threads can't run from inside it).
+const unpacked = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+async function worker() {
+  clearTimeout(idle); idle = setTimeout(() => { const w = jsWorker; jsWorker = null; w?.then((x) => x.terminate()).catch(() => {}); }, 120000);
+  if (!jsWorker) {
+    const { createWorker } = require('tesseract.js');
+    const { DATA_DIR } = require('./db');
+    const cachePath = path.join(DATA_DIR, '.ocr-cache'); fs.mkdirSync(cachePath, { recursive: true });
+    jsWorker = createWorker('eng', 1, {
+      workerPath: unpacked(require.resolve('tesseract.js/src/worker-script/node/index.js')),
+      langPath: unpacked(path.join(path.dirname(require.resolve('@tesseract.js-data/eng')), '4.0.0_best_int')),
+      gzip: true, cachePath,
     });
-  });
+    jsWorker.catch(() => { jsWorker = null; });
+  }
+  return jsWorker;
+}
+const failRead = () => Object.assign(new Error('The invoice could not be read. Take a clearer, flat photo.'), { status: 422 });
+
+/** Text (and, if asked, a searchable PDF) of one image with one page layout. */
+async function readOnce(file, psm, wantPdf) {
+  if ((await installed()).tesseract) {
+    let text;
+    try { text = await exec('tesseract', [file, 'stdout', '--psm', psm, '-l', 'eng']); } catch { throw failRead(); }
+    let pdf = null;
+    if (wantPdf) {
+      const base = `${file}-pdf`;
+      try { await exec('tesseract', [file, base, '--psm', psm, '-l', 'eng', 'pdf']); pdf = fs.readFileSync(`${base}.pdf`); fs.rm(`${base}.pdf`, () => {}); } catch { /* text is enough */ }
+    }
+    return { text, pdf };
+  }
+  try {
+    const w = await worker();
+    await w.setParameters({ tessedit_pageseg_mode: psm });
+    const r = await w.recognize(file, {}, { text: true, pdf: !!wantPdf });
+    return { text: r.data.text || '', pdf: r.data.pdf ? Buffer.from(r.data.pdf) : null };
+  } catch { throw failRead(); }
 }
 /** Text of the photo. Column layout first (best for invoice tables), then other layouts if no item lines were found. */
-async function ocr(file) {
-  let best = '';
+async function ocr(file, { pdf: wantPdf } = {}) {
+  let best = null;
   for (const psm of ['4', '6', '11']) {
-    const text = await run(file, psm);
-    if (parse(text).lines.length) return text;
-    if (!best) best = text;
+    const r = await readOnce(file, psm, wantPdf && psm === '4');
+    if (!best) best = r; else best.text = best.text || r.text;
+    if (parse(r.text).lines.length) return { text: r.text, pdf: best.pdf };
   }
   return best;
+}
+
+/** The whole scan: clean the photo into a scanner-like page, make a searchable PDF of it, read the invoice. */
+async function scan(file) {
+  const image = await clean(file);
+  let text = ''; let pdf = null;
+  try {
+    if (image) { const r = await ocr(image, { pdf: true }).catch(() => null); if (r) ({ text, pdf } = r); }
+    if (!image || !parse(text).lines.length) { // the clean-up lost something: read the original photo too
+      const r = await ocr(file).catch((e) => { if (!text) throw e; return null; });
+      if (r && (!text || parse(r.text).lines.length)) text = r.text;
+    }
+  } finally { if (image) fs.rm(image, () => {}); }
+  return { text, pdf, ...parse(text) };
 }
 
 const NUM = /(?:₦|N|NGN)?\s?\d[\d,]*(?:\.\d{1,2})?/g;
@@ -85,4 +142,7 @@ function parse(text) {
   return out;
 }
 
-module.exports = { ocr, parse, clean };
+/** Stop the JavaScript reader (it stays warm for 2 minutes after a scan). */
+const close = async () => { clearTimeout(idle); const w = jsWorker; jsWorker = null; if (w) await (await w).terminate(); };
+
+module.exports = { ocr, parse, clean, scan, close };

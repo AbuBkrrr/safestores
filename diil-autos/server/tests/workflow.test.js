@@ -95,10 +95,9 @@ test('the whole hand-over chain with emails', async () => {
   const plug = (await api.get('/api/stock?q=SP-1').set(T)).body[0];
   assert.equal(plug.qty, 8);
   const { db } = require('../src/db');
-  assert.equal(db.prepare('SELECT price FROM stock_items WHERE id = ?').get(plug.id).price, 0); // the store manager can't set selling prices
-  await api.patch(`/api/stock/${plug.id}`).set(K).send({ price: 9999 });
-  assert.equal(db.prepare('SELECT price FROM stock_items WHERE id = ?').get(plug.id).price, 0);
-  await api.patch(`/api/stock/${plug.id}`).set(O).send({ price: 3500 });
+  assert.equal(db.prepare('SELECT price FROM stock_items WHERE id = ?').get(plug.id).price, 3500); // the store manager sets selling prices (here from the invoice)
+  await api.patch(`/api/stock/${plug.id}`).set(T).send({ price: 1 }); // technicians can't
+  assert.equal(db.prepare('SELECT price FROM stock_items WHERE id = ?').get(plug.id).price, 3500);
   assert.equal((await api.get(`/api/stock/receipts/${rec.body.id}/file`).set(K)).status, 200);
   assert.equal((await api.post(`/api/stock/${plug.id}/issue`).set(T).send({ job_id: j.id, qty: 9 })).status, 400);
   const moveId = '22222222-3333-4444-8555-666666666666';

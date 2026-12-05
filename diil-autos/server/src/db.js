@@ -42,6 +42,8 @@ addCol('jobs', 'custody_user_id', 'TEXT REFERENCES users(id)');
 addCol('jobs', 'at_cashier_at', 'TEXT');
 addCol('jobs', 'wait_take', 'INTEGER NOT NULL DEFAULT 0');
 addCol('payments', 'receipt_no', 'TEXT');
+addCol('stock_items', 'kind', "TEXT NOT NULL DEFAULT 'part'"); // part (counted stock) or labour (a priced service, never runs out)
+addCol('job_items', 'item_id', 'TEXT'); // the store-list entry the line was picked from
 addCol('jobs', 'discount_pct', 'REAL NOT NULL DEFAULT 0'); // % off the bill, given by reception (up to the owner's limit) or the owner
 addCol('users', 'deleted_at', 'TEXT'); // removed staff keep their history (who checked in, who was paid…) // DA-000123-P1, DA-000123-P2…
 db.exec(`CREATE INDEX IF NOT EXISTS idx_attachments_vehicle ON attachments(vehicle_id, created_at);

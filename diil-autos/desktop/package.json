@@ -23,7 +23,8 @@
       "setup.html",
       "package.json",
       "build/icon.png",
-      "server/**"
+      "server/**",
+      "!node_modules/@tesseract.js-data/eng/4.0.0/**"
     ],
     "win": {
       "target": "nsis",
@@ -36,23 +37,32 @@
       "createStartMenuShortcut": true,
       "shortcutName": "DiiL Autos",
       "artifactName": "DiiL-Autos-Setup.${ext}"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**",
+      "node_modules/@tesseract.js-data/**"
+    ]
   },
   "devDependencies": {
     "electron": "^31.3.1",
     "electron-builder": "^25.1.8"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^11.10.0",
     "compression": "^1.8.2",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
+    "jpeg-js": "^0.4.4",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "nodemailer": "^7.0.13",
+    "pngjs": "^7.0.0",
     "selfsigned": "^2.4.1",
+    "tesseract.js": "^7.0.0",
     "web-push": "^3.6.7"
   }
 }
