@@ -103,7 +103,12 @@ function cleanImage(inFile, outFile) {
   let g = grey(img);
   const bg = blur(g, Math.max(8, Math.round(Math.max(g.w, g.h) / 100))); // the paper, shadows and all
   const px = new Float32Array(g.w * g.h);
-  for (let i = 0; i < px.length; i += 1) { const v = Math.min(1, g.px[i] / Math.max(bg[i], 0.02)); px[i] = Math.min(1, Math.max(0, (v - 0.1) / 0.8)); } // flat-field, then levels 10%–90%
+  for (let i = 0; i < px.length; i += 1) px[i] = Math.min(1, g.px[i] / Math.max(bg[i], 0.02)); // flat-field: paper → white
+  // Contrast that follows the ink: the darkest 1% of the page becomes black, so faded or thermal print comes out dark too.
+  const hist = new Uint32Array(256); for (let i = 0; i < px.length; i += 1) hist[Math.round(px[i] * 255)] += 1;
+  let lo = 0; for (let n = 0; lo < 255 && n + hist[lo] < px.length * 0.01; lo += 1) n += hist[lo];
+  lo = Math.min(lo / 255, 0.6); const hi = 0.92;
+  for (let i = 0; i < px.length; i += 1) px[i] = Math.min(1, Math.max(0, (px[i] - lo) / (hi - lo)));
   g = { ...g, px };
   g = trim(rotate(g, skew(g)));
   const png = new PNG({ width: g.w, height: g.h, colorType: 0, inputColorType: 0, inputHasAlpha: false, bitDepth: 8 });
