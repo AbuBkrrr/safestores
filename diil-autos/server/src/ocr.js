@@ -28,7 +28,7 @@ async function clean(file) {
     try {
       await exec('convert', [file, '-auto-orient', '-resize', '2400x2400>', '-colorspace', 'Gray',
         '(', '+clone', '-blur', '0x25', ')', '-compose', 'Divide_Src', '-composite', '-compose', 'Over', // flat-field: shadows and paper colour → white
-        '-level', '10%,90%', '-background', 'white', '-deskew', '40%', '+repage', // straighten
+        '-contrast-stretch', '1%x0%', '-level', '0%,92%', // contrast follows the ink: faded / thermal print comes out dark '-background', 'white', '-deskew', '40%', '+repage', // straighten
         '-fuzz', '10%', '-trim', '+repage', '-bordercolor', 'white', '-border', '30', image], 60000); // cut the background around the page
       return image;
     } catch { /* try the JavaScript clean-up */ }

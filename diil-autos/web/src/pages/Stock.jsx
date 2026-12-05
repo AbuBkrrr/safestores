@@ -5,6 +5,7 @@ const isOwner = () => ['owner', 'storekeeper'].includes(me()?.role); // the owne
 import { Link } from 'react-router-dom';
 import { Chip } from '../components/ui.jsx';
 import { CameraButton, Err, Field, useData } from '../components/ui.jsx';
+import DocScanner from '../components/DocScanner.jsx';
 
 /** Store: what is in stock, receiving deliveries with the supplier's invoice, and past deliveries. */
 export default function Stock() {
@@ -73,8 +74,10 @@ function Receive({ onDone }) {
   const [lines, setLines] = useState([blankLine()]); const [file, setFile] = useState(null);
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
   const [reading, setReading] = useState(false); const [text, setText] = useState('');
-  // A photo of the invoice is read straight away and its lines filled in below.
-  const pick = async (f) => {
+  // A photo first goes through the page finder (4 corners → flat page), then is read and its lines filled in below.
+  const [raw, setRaw] = useState(null);
+  const pick = (f) => { if (f && f.type.startsWith('image/')) setRaw(f); else read(f); };
+  const read = async (f) => {
     setFile(f); setErr(null); setMsg(null);
     if (!f || !f.type.startsWith('image/')) return;
     setReading(true);
@@ -119,6 +122,7 @@ function Receive({ onDone }) {
         <Field label="Invoice date"><input type="date" value={h.invoice_date} onChange={(e) => setH({ ...h, invoice_date: e.target.value })} /></Field>
       </div>
       <Field label="Scan of the invoice">
+        {raw && <DocScanner file={raw} onCancel={() => setRaw(null)} onDone={(page) => { setRaw(null); read(page); }} />}
         <div className="row"><CameraButton label="📷 Scan invoice with camera" multiple={false} onPhoto={pick} />
           <input type="file" accept="image/*,application/pdf" onChange={(e) => pick(e.target.files[0] || null)} style={{ flex: 1 }} /></div>
         {reading && <div className="warn" style={{ marginTop: 8 }}>⏳ Reading the invoice…</div>}
