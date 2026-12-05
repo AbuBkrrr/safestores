@@ -138,7 +138,7 @@ async function command(owner, text) {
     }
     if (cmd === 'approve' || cmd === 'approved') {
       const j = find(words[1]); if (!j) return 'Send: approve DA-123';
-      await jobs.setStatus(j.id, 'approved', owner, { approved_by: 'owner on WhatsApp' });
+      await jobs.setStatus(j.id, 'approved', owner, { approved_by: 'owner’s WhatsApp' });
       return `${j.number} approved. The technician has been told to start.`;
     }
     const j = find(cmd);

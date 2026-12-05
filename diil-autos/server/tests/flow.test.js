@@ -55,7 +55,10 @@ test('a car goes through the workshop', async () => {
   assert.equal((await api.patch(`/api/items/${lines[0].id}`).set(R).send({ unit_price: 1 })).status, 403);
   await api.patch(`/api/items/${lines[0].id}`).set(O).send({ unit_price: 45000 });
   assert.equal((await api.patch(`/api/items/${lines[1].id}`).set(O).send({ unit_price: 25000 })).body.total, 95000);
-  await api.post(`/api/jobs/${jobId}/status`).set(R).send({ status: 'approved', approved_by: 'phone call' });
+  // Reception approves for the customer, straight from diagnosis (customer agreed by phone); a technician can't.
+  assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(T).send({ status: 'approved', approved_by: 'phone call' })).status, 403);
+  assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(R).send({ status: 'approved', approved_by: 'phone call' })).status, 200);
+  assert.match(db.prepare('SELECT approved_by FROM jobs WHERE id = ?').get(jobId).approved_by, /^phone call, recorded by .+/);
   assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(T).send({ status: 'cancelled' })).status, 403);
 
   // ECU: original read + written file, with fingerprints. Keys with an encrypted PIN.
