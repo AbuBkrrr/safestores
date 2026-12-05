@@ -94,6 +94,11 @@ test('the whole hand-over chain with emails', async () => {
   assert.equal((await api.post('/api/stock/receipts').set(T).field('lines', '[]')).status, 403);
   const plug = (await api.get('/api/stock?q=SP-1').set(T)).body[0];
   assert.equal(plug.qty, 8);
+  const { db } = require('../src/db');
+  assert.equal(db.prepare('SELECT price FROM stock_items WHERE id = ?').get(plug.id).price, 0); // the store manager can't set selling prices
+  await api.patch(`/api/stock/${plug.id}`).set(K).send({ price: 9999 });
+  assert.equal(db.prepare('SELECT price FROM stock_items WHERE id = ?').get(plug.id).price, 0);
+  await api.patch(`/api/stock/${plug.id}`).set(O).send({ price: 3500 });
   assert.equal((await api.get(`/api/stock/receipts/${rec.body.id}/file`).set(K)).status, 200);
   assert.equal((await api.post(`/api/stock/${plug.id}/issue`).set(T).send({ job_id: j.id, qty: 9 })).status, 400);
   const moveId = '22222222-3333-4444-8555-666666666666';
@@ -107,7 +112,7 @@ test('the whole hand-over chain with emails', async () => {
 
   // Quote → customer email; approval; work; done → store, reception and customer are told.
   await api.post(`/api/jobs/${j.id}/status`).set(T).send({ status: 'diagnosing' });
-  await api.post(`/api/jobs/${j.id}/status`).set(T).send({ status: 'awaiting_approval' });
+  await api.post(`/api/jobs/${j.id}/status`).set(R).send({ status: 'awaiting_approval' });
   await new Promise((r) => setImmediate(r));
   assert.ok(outbox.some((m) => m.to === 'musa@example.test' && /Quote/.test(m.subject) && m.html.includes('Spark plug')));
   await api.post(`/api/jobs/${j.id}/status`).set(R).send({ status: 'approved', approved_by: 'phone' });
@@ -151,7 +156,7 @@ test('technicians see the car, not the customer or the money', async () => {
   const job = db.prepare('SELECT id FROM jobs LIMIT 1').get();
   const j = (await api.get(`/api/jobs/${job.id}`).set(T)).body;
   for (const k of ['customer_name', 'customer_phone', 'customer_email', 'total', 'balance', 'release_code']) assert.equal(j[k], undefined, k);
-  assert.ok(j.items.every((i) => i.kind === 'labour' || i.unit_price === undefined)); assert.deepEqual(j.payments, []);
+  assert.ok(j.items.every((i) => i.unit_price === undefined)); assert.deepEqual(j.payments, []);
   assert.ok(j.make);
   assert.equal((await api.get('/api/jobs').set(T)).body[0].customer_name, undefined);
   assert.equal((await api.get('/api/customers').set(T)).status, 403);

@@ -104,7 +104,8 @@ r.post('/jobs/:id/to-cashier', allow('owner', 'receptionist'), wrap((req, res) =
 r.post('/jobs/:id/email', allow('owner', 'receptionist', 'cashier'), wrap(async (req, res) => {
   if (!db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: 'Job not found' });
   const what = ['card', 'quote', 'ready', 'invoice'].includes(req.body?.what) ? req.body.what : 'invoice';
-  const out = await emailCustomer(req.params.id, what, what === 'quote' ? { approve_url: approveUrl(req.params.id) } : {});
+  if (what === 'quote' && require('./jobActions').unpriced(req.params.id)) return res.status(400).json({ error: 'Some lines have no price yet: the owner sets the prices first' });
+  const out = await emailCustomer(req.params.id, what, what === 'quote' ? { approve_url: approveUrl(req.params.id) } : {}, { whatsapp: false });
   if (!out.sent) return res.status(400).json({ error: out.reason });
   res.json(out);
 }));

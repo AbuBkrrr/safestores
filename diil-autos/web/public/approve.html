@@ -31,7 +31,7 @@ textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padd
     var rows = q.items.map(function (i) { return '<tr><td>' + esc(i.description) + (i.qty !== 1 ? ' × ' + i.qty : '') + '</td><td>' + naira(i.qty * i.unit_price) + '</td></tr>'; }).join('');
     app.innerHTML = '<h1>Quote for job ' + esc(q.number) + '</h1><div class="muted">Hello ' + esc(q.customer_name) + ' · ' + esc(car) + (q.plate ? ' (' + esc(q.plate) + ')' : '') + '</div>'
       + (q.diagnosis ? '<p><b>What we found:</b> ' + esc(q.diagnosis) + '</p>' : '')
-      + '<table>' + rows + '<tr class="total"><td>Total</td><td>' + naira(q.total) + '</td></tr></table>'
+      + '<table>' + rows + (q.discount > 0 ? '<tr><td>Discount (' + q.discount_pct + '%)</td><td>-' + naira(q.discount) + '</td></tr>' : '') + '<tr class="total"><td>Total</td><td>' + naira(q.total) + '</td></tr></table>'
       + (q.status !== 'awaiting_approval'
         ? '<div class="msg ' + (q.approved_at ? 'good">✔ You approved this quote. Thank you, the work is under way.' : 'bad">This quote is not waiting for approval. Please call us.') + '</div>'
         : '<textarea id="note" rows="2" placeholder="A note for us (optional)"></textarea>'

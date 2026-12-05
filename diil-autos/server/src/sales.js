@@ -64,7 +64,8 @@ r.post('/sales', allow(...SELL), wrap((req, res) => {
       const qty = Number(l.qty);
       const { available, reserved } = require('./stock');
       if (qty > available(it)) throw fail(400, `Only ${available(it)} ${it.unit} of ${it.name} free in the store (${reserved(it.id)} reserved for unpaid jobs / sales)`);
-      const price = l.unit_price === '' || l.unit_price == null ? it.price : Math.max(0, Number(l.unit_price));
+      const price = l.unit_price === '' || l.unit_price == null || req.user.role !== 'owner' ? it.price : Math.max(0, Number(l.unit_price));
+      if (!(price > 0)) throw fail(400, `${it.name} has no price yet: the owner sets it in the store list`);
       totalAmt += qty * price;
       return { it, qty, price };
     });

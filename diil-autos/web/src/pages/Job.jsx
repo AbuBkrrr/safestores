@@ -8,7 +8,7 @@ import { Handovers } from './Home.jsx';
 const TECH = ['owner', 'technician']; const FRONT = ['owner', 'receptionist'];
 const NEXT = {
   received: [['diagnosing', 'Start diagnosis', TECH]],
-  diagnosing: [['awaiting_approval', 'Send quote to the customer (email to approve)', TECH]],
+  diagnosing: [['awaiting_approval', 'Send quote to the customer (email / WhatsApp to approve)', FRONT]],
   awaiting_approval: [['approved', 'Customer approved', FRONT], ['cancelled', 'Customer declined', FRONT]],
   approved: [['in_progress', 'Start work', TECH]],
   in_progress: [['quality_check', 'Work done → quality check', TECH]],
@@ -20,6 +20,7 @@ const KIND_LABEL = { photo: 'Photo', ecu_original: 'ECU original read', ecu_modi
 export default function Job() {
   const { id } = useParams(); const [sp] = useSearchParams();
   const u = me(); const is = (...r) => r.includes(u.role);
+  const prices = is('owner', 'receptionist', 'cashier'); // the money is for the owner and the front desk
   const tech = is('owner', 'technician'); const front = is('owner', 'receptionist'); const cash = is('owner', 'cashier', 'receptionist'); const store = is('owner', 'storekeeper'); // reception also takes payment and checks cars out
   useEffect(() => { if (window.location.hash === '#pay') setTimeout(() => document.getElementById('pay')?.scrollIntoView({ behavior: 'smooth' }), 400); }, []);
   const { data: j, error, reload } = useData(() => get(`/jobs/${id}`), [id]);
@@ -32,7 +33,7 @@ export default function Job() {
   if (!j) return <p className="muted">Loading…</p>;
   const TABS = [
     { k: 'overview', t: '📍 Overview', show: true },
-    { k: 'bill', t: u.role === 'technician' ? '🧰 Quote' : '💳 Quote & payment', show: true, n: j.balance > 0.009 && cash ? '!' : null },
+    { k: 'bill', t: !prices ? '🧰 Quote items' : '💳 Quote & payment', show: true, n: j.balance > 0.009 && cash ? '!' : null },
     { k: 'work', t: '💾 Device data, ECU & keys', show: tech, n: (j.ecu.length + j.keys.length + j.files.filter((f) => f.kind === 'device_file').length) || null },
     { k: 'files', t: '📷 Photos & files', show: u.role !== 'cashier', n: j.files.filter((f) => f.kind !== 'device_file').length || null },
     { k: 'tags', t: '🏷️ Tags', show: front || store, n: j.tags.length || null },
@@ -81,10 +82,10 @@ export default function Job() {
       </div>
     </>}
     {tab === 'bill' && <>
-      {u.role === 'technician' && <Labour j={j} act={act} closed={closed} />}
-      {u.role !== 'technician' && <Quote j={j} act={act} canEdit={!closed && (tech || front)} canDelete={u.role === 'owner'} />}
-      {(tech || store) && !closed && <Parts j={j} act={act} prices={u.role !== 'technician'} />}
-      {(cash || is('storekeeper')) && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
+      {!prices && <Lines j={j} act={act} closed={closed} canAdd={is('technician', 'storekeeper')} tech={is('technician')} />}
+      {prices && <Quote j={j} act={act} canEdit={!closed && (tech || front)} owner={u.role === 'owner'} front={front} />}
+      {(tech || store) && !closed && <Parts j={j} act={act} prices={u.role === 'owner'} />}
+      {cash && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
     </>}
     {tab === 'work' && <><DeviceFiles j={j} act={act} tech={tech} /><Ecu j={j} act={act} tech={tech} /><Keys j={j} act={act} tech={tech} /></>}
     {tab === 'files' && <Files j={j} act={act} tech={tech} />}
@@ -109,23 +110,42 @@ function Diagnosis({ j, act, disabled }) {
     {!disabled && <button className="btn sm" style={{ marginTop: 6 }} onClick={() => act(() => write('PATCH', `/jobs/${j.id}`, { diagnosis: d }), 'Diagnosis saved')}>Save diagnosis</button>}</>);
 }
 
-function Quote({ j, act, canEdit, canDelete }) {
+/** The bill. Anyone at the front can add lines; only the owner sets prices; reception and the owner give discounts. */
+function Quote({ j, act, canEdit, owner, front }) {
   const [f, setF] = useState({ kind: 'labour', description: '', qty: 1, unit_price: '' });
-  const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), ...f, qty: Number(f.qty), unit_price: Number(f.unit_price) })).then(() => setF({ ...f, description: '', qty: 1, unit_price: '' })); };
+  const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), ...f, qty: Number(f.qty), unit_price: Number(f.unit_price || 0) })).then(() => setF({ ...f, description: '', qty: 1, unit_price: '' })); };
+  const unpriced = j.items.filter((i) => !(i.unit_price > 0)).length;
+  const { data: cfg } = useData(() => get('/settings'), []);
+  const [disc, setDisc] = useState(String(j.discount_pct || ''));
   return (<div className="card"><h2>Quote / bill</h2>
+    {unpriced > 0 && <div className="warn">{unpriced} line{unpriced > 1 ? 's' : ''} waiting for {owner ? 'your' : 'the owner’s'} price. The quote can be sent to the customer once every line is priced.</div>}
     <div className="scroll"><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th><th /></tr></thead><tbody>
-      {j.items.map((i) => <tr key={i.id}><td>{i.description} <span className="muted small">{i.kind}</span></td><td>{i.qty}</td><td>{money(i.unit_price)}</td><td>{money(i.qty * i.unit_price)}</td>
-        <td>{canDelete && canEdit && <button className="btn sm ghost" onClick={() => act(() => write('DELETE', `/items/${i.id}`))}>✕</button>}</td></tr>)}
+      {j.items.map((i) => <tr key={i.id}><td>{i.description} <span className="muted small">{i.kind}</span></td>
+        <td>{owner && canEdit ? <input key={`q${i.qty}`} type="number" min="0.01" step="any" defaultValue={i.qty} style={{ width: 70 }} onBlur={(e) => Number(e.target.value) !== i.qty && act(() => write('PATCH', `/items/${i.id}`, { qty: Number(e.target.value) }))} /> : i.qty}</td>
+        <td>{owner && canEdit
+          ? <input key={`p${i.unit_price}`} type="number" min="0" step="any" defaultValue={i.unit_price || ''} placeholder="Set price" style={{ width: 110, borderColor: i.unit_price > 0 ? undefined : 'var(--red)' }}
+              onBlur={(e) => e.target.value !== '' && Number(e.target.value) !== i.unit_price && act(() => write('PATCH', `/items/${i.id}`, { unit_price: Number(e.target.value) }), 'Price saved.')} />
+          : i.unit_price > 0 ? money(i.unit_price) : <span className="small" style={{ color: 'var(--red)' }}>needs price</span>}</td>
+        <td>{money(i.qty * i.unit_price)}</td>
+        <td>{owner && canEdit && <button className="btn sm ghost" onClick={() => act(() => write('DELETE', `/items/${i.id}`))}>✕</button>}</td></tr>)}
+      {j.discount > 0 && <><tr><td colSpan={3}>Subtotal</td><td>{money(j.subtotal)}</td><td /></tr>
+        <tr><td colSpan={3}>Discount ({j.discount_pct}%)</td><td>-{money(j.discount)}</td><td /></tr></>}
       <tr><td colSpan={3}><b>Total</b></td><td><b>{money(j.total)}</b></td><td /></tr>
       <tr><td colSpan={3}>Paid</td><td>{money(j.paid)}</td><td /></tr>
       <tr><td colSpan={3}><b>Balance</b></td><td><b style={{ color: j.balance > 0 ? 'var(--red)' : 'var(--green)' }}>{money(j.balance)}</b></td><td /></tr>
     </tbody></table></div>
+    {canEdit && front && (owner || cfg?.max_discount_pct > 0) && <form className="row" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); act(() => post(`/jobs/${j.id}/discount`, { pct: Number(disc || 0) }), 'Discount saved.'); }}>
+      <label className="small" style={{ margin: 0 }}>Discount %</label>
+      <input type="number" min="0" max={owner ? 100 : cfg?.max_discount_pct} step="any" value={disc} onChange={(e) => setDisc(e.target.value)} style={{ width: 90 }} />
+      <button className="btn sm ghost">Apply</button>
+      {!owner && <span className="small muted">up to {cfg?.max_discount_pct}% (set by the owner)</span>}</form>}
     {canEdit && <form className="row" style={{ marginTop: 10 }} onSubmit={add}>
       <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} style={{ width: 110 }}><option value="labour">Labour</option><option value="part">Part</option><option value="other">Other</option></select>
       <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. ECU reprogramming, smart key" required style={{ flex: 2, minWidth: 160 }} />
       <input value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} type="number" min="0.01" step="any" style={{ width: 70 }} />
-      <input value={f.unit_price} onChange={(e) => setF({ ...f, unit_price: e.target.value })} type="number" min="0" step="any" placeholder="Price" required style={{ width: 120 }} />
+      {owner && <input value={f.unit_price} onChange={(e) => setF({ ...f, unit_price: e.target.value })} type="number" min="0" step="any" placeholder="Price" style={{ width: 120 }} />}
       <button className="btn">Add</button></form>}
+    {canEdit && !owner && <p className="small muted">Lines you add wait for the owner’s price.</p>}
     {j.approved_at && <p className="small muted">✅ Approved by the customer {when(j.approved_at)} ({j.approved_by}).</p>}
   </div>);
 }
@@ -320,7 +340,7 @@ function Share({ j, act }) {
     `*DiiL Autos* · Job ${j.number}`, vehicleName(j) + (j.plate ? ` (${j.plate})` : ''),
     j.complaint && `Complaint: ${j.complaint}`,
     j.release_code && !ready && `Release code: *${j.release_code}* (keep it to collect)`,
-    ...(j.items.length ? ['', ...j.items.map((i) => `• ${i.description} × ${i.qty}: ${money(i.qty * i.unit_price)}`), `Total: ${money(j.total)} · Paid: ${money(j.paid)} · *Balance: ${money(j.balance)}*`] : []),
+    ...(j.items.length ? ['', ...j.items.map((i) => `• ${i.description} × ${i.qty}: ${money(i.qty * i.unit_price)}`), ...(j.discount > 0 ? [`Discount ${j.discount_pct}%: -${money(j.discount)}`] : []), `Total: ${money(j.total)} · Paid: ${money(j.paid)} · *Balance: ${money(j.balance)}*`] : []),
     j.status === 'ready' && '✅ Ready for pickup.', j.status === 'released' && 'Thank you for choosing DiiL Autos.',
   ].filter((x) => x !== false && x != null).join('\n');
   const email = async (what) => { setBusy(true); await act(() => post(`/jobs/${j.id}/email`, { what }), `Emailed to ${j.customer_email}.`); setBusy(false); };
@@ -373,22 +393,21 @@ function VerifyCard({ j }) {
   </div>);
 }
 
-/** Technician: price the labour for this job. The quote (with store parts) goes to the customer to approve. */
-function Labour({ j, act, closed }) {
-  const [f, setF] = useState({ description: '', unit_price: '' });
-  const labour = j.items.filter((i) => i.kind === 'labour');
-  const sum = labour.reduce((a, i) => a + i.qty * i.unit_price, 0);
-  const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), kind: 'labour', description: f.description, qty: 1, unit_price: Number(f.unit_price) }), 'Labour added.').then(() => setF({ description: '', unit_price: '' })); };
-  return (<div className="card"><h2>🧰 Quote: labour & parts</h2>
-    <p className="small muted">Price your labour here; parts you take from the store (and any added by reception) are on the quote too. When ready, press “Send quote to the customer”: they get an email with everything on it and an Approve button.</p>
-    {j.items.length > 0 && <table><tbody>{j.items.map((i) => <tr key={i.id}><td>{i.description} <span className="muted small">{i.kind}{i.qty !== 1 ? ` × ${i.qty}` : ''}</span></td>
-      <td>{i.kind === 'labour' ? money(i.qty * i.unit_price) : <span className="muted small">store price</span>}</td>
-      <td /></tr>)}
-      <tr><td><b>Your labour</b></td><td><b>{money(sum)}</b></td><td /></tr></tbody></table>}
+/** Technician / store: put the items and labour on the quote (no prices: the owner prices them, reception sends the quote). */
+function Lines({ j, act, closed, canAdd, tech }) {
+  const [f, setF] = useState({ kind: 'labour', description: '', qty: 1 });
+  const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), ...f, qty: Number(f.qty) }), 'Added to the quote.').then(() => setF({ ...f, description: '', qty: 1 })); };
+  return (<div className="card"><h2>🧰 Quote items</h2>
+    <p className="small muted">Add the labour and items this job needs (parts from the store go on below). The owner sets the prices and reception sends the quote to the customer.</p>
+    {j.items.length > 0 && <table><tbody>{j.items.map((i) => <tr key={i.id}><td>{i.description} <span className="muted small">{i.kind}</span></td><td>× {i.qty}</td>
+      <td className="small">{i.priced ? '✅ priced' : <span style={{ color: 'var(--red)' }}>waiting for price</span>}</td></tr>)}</tbody></table>}
     {j.approved_at && <p className="ok">✅ Customer approved {when(j.approved_at)} ({j.approved_by}). Start work.</p>}
-    {!closed && !j.approved_at && <form className="row" onSubmit={add} style={{ marginTop: 8 }}>
-      <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. Wiring repair, ECU programming" required style={{ flex: 2, minWidth: 180 }} />
-      <input type="number" min="0" step="any" value={f.unit_price} onChange={(e) => setF({ ...f, unit_price: e.target.value })} placeholder="Amount (₦)" required style={{ width: 140 }} />
-      <button className="btn">Add labour</button></form>}
+    {canAdd && !closed && !j.approved_at && <form className="row" onSubmit={add} style={{ marginTop: 8 }}>
+      <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} style={{ width: 110 }}><option value="labour">Labour</option><option value="part">Part / item</option><option value="other">Other</option></select>
+      <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. Wiring repair, ECU programming, relay" required style={{ flex: 2, minWidth: 180 }} />
+      <input type="number" min="0.01" step="any" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} style={{ width: 70 }} />
+      <button className="btn">Add</button></form>}
+    {tech && !closed && ['received', 'diagnosing'].includes(j.status) && j.items.length > 0 && <button className="btn green" style={{ marginTop: 10 }}
+      onClick={() => act(() => post(`/jobs/${j.id}/quote-ready`, {}), 'Reception and the owner have been told: the owner prices it, reception sends it to the customer.')}>📨 Quote items are ready</button>}
   </div>);
 }
