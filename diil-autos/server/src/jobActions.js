@@ -57,16 +57,19 @@ async function setStatus(jobId, status, userId, { note, approved_by } = {}) {
   // Reception sends the quote and records the customer's answer; technicians move the work along.
   const who = ['approved', 'cancelled', 'awaiting_approval'].includes(status) ? ['owner', 'receptionist'] : ['owner', 'technician'];
   if (!who.includes(role)) throw fail(403, status === 'awaiting_approval' ? 'Reception sends the quote to the customer. Press “Quote is ready” to tell them.' : 'Your role cannot make this change');
-  if (status === 'awaiting_approval') {
+  if (status === 'approved' && !['received', 'diagnosing', 'awaiting_approval'].includes(j.status) && role !== 'owner') throw fail(400, 'Only a quote can be approved');
+  if (['awaiting_approval', 'approved'].includes(status)) { // the customer can only agree to a complete, priced quote
     if (!db.prepare('SELECT 1 FROM job_items WHERE job_id = ?').get(j.id)) throw fail(400, 'The quote has no lines yet');
     const n = unpriced(j.id);
     if (n) throw fail(400, `${n} line${n > 1 ? 's have' : ' has'} no price yet: the owner sets the prices first`);
   }
+  // Staff approving for the customer (at the counter, by phone…): say how, and who recorded it.
+  const how = status === 'approved' ? `${S(approved_by, 120) || 'in person'}${userId ? `, recorded by ${db.prepare('SELECT name FROM users WHERE id = ?').get(userId)?.name || 'staff'}` : ''}` : null;
   const extra = status === 'approved' ? ', approved_at = ?, approved_by = ?' : status === 'ready' ? ', ready_at = ?' : '';
-  const vals = status === 'approved' ? [now(), S(approved_by, 200) || 'in person'] : status === 'ready' ? [now()] : [];
+  const vals = status === 'approved' ? [now(), how] : status === 'ready' ? [now()] : [];
   db.prepare(`UPDATE jobs SET status = ?${extra}, updated_at = ? WHERE id = ?`).run(status, ...vals, now(), j.id);
   if (status === 'cancelled') require('./stock').releaseHolds({ jobId: j.id }); // reserved parts go back to free stock
-  event(j.id, status, S(note, 2000) || (status === 'approved' ? `Customer approved (${S(approved_by, 200) || 'in person'})` : null), userId);
+  event(j.id, status, S(note, 2000) || (status === 'approved' ? `Approved for the customer (${how})` : null), userId);
   let told = '';
   if (status === 'awaiting_approval') {
     const mailed = await emailCustomer(j.id, 'quote', { approve_url: approveUrl(j.id) });

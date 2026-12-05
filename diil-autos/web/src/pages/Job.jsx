@@ -9,7 +9,7 @@ const TECH = ['owner', 'technician']; const FRONT = ['owner', 'receptionist'];
 const NEXT = {
   received: [['diagnosing', 'Start diagnosis', TECH]],
   diagnosing: [['awaiting_approval', 'Send quote to the customer (email / WhatsApp to approve)', FRONT]],
-  awaiting_approval: [['approved', 'Customer approved', FRONT], ['cancelled', 'Customer declined', FRONT]],
+  awaiting_approval: [['cancelled', 'Customer declined', FRONT]],
   approved: [['in_progress', 'Start work', TECH]],
   in_progress: [['quality_check', 'Work done → quality check', TECH]],
   quality_check: [['ready', 'Passed → job done, ready for pickup', TECH], ['in_progress', 'Back to work', TECH]],
@@ -63,7 +63,8 @@ export default function Job() {
       {j.complaint && <p><b>Complaint:</b> {j.complaint}</p>}
       {(j.items_left || j.damage_notes) && <p className="small">{j.items_left && <>Items in car: {j.items_left}. </>}{j.damage_notes && <>Damage on arrival: {j.damage_notes}</>}</p>}
       {!closed && <div className="row noprint">{(NEXT[j.status] || []).filter(([, , who]) => who.includes(u.role)).map(([s, t]) => <button key={s} className={`btn ${s === 'cancelled' ? 'red' : ''}`}
-        onClick={() => act(() => write('POST', `/jobs/${j.id}/status`, { status: s, ...(s === 'approved' ? { approved_by: prompt('How did the customer approve? (in person, phone call, WhatsApp…)', 'phone call') || 'in person' } : {}) }))}>{t}</button>)}
+        onClick={() => act(() => write('POST', `/jobs/${j.id}/status`, { status: s }))}>{t}</button>)}
+        {front && ['received', 'diagnosing', 'awaiting_approval'].includes(j.status) && j.items.length > 0 && <ApproveFor j={j} done={(m) => act(async () => m, m)} />}
         {j.status !== 'cancelled' && ['owner', 'receptionist'].includes(u.role) && j.status !== 'awaiting_approval' && <button className="btn ghost" style={{ color: "var(--red)", borderColor: "var(--red)" }}
           onClick={() => confirm('Cancel this job?') && act(() => write('POST', `/jobs/${j.id}/status`, { status: 'cancelled', note: prompt('Why?') || '' }))}>Cancel job</button>}
         {j.status === 'ready' && front && !j.at_cashier_at && <button className="btn green" onClick={() => { const who = prompt('Who is collecting? Check their release code / ID first.', j.customer_name); if (who != null) act(() => write('POST', `/jobs/${j.id}/to-cashier`, { collected_by: who }), 'Sent to the cashier; the store manager is bringing it out.'); }}>Customer is here → send to cashier</button>}
@@ -381,6 +382,26 @@ function Lines({ j, act, closed, canAdd, tech }) {
     {tech && !closed && ['received', 'diagnosing'].includes(j.status) && j.items.length > 0 && <button className="btn green" style={{ marginTop: 10 }}
       onClick={() => act(() => post(`/jobs/${j.id}/quote-ready`, {}), 'Reception and the owner have been told.')}>📨 Quote items are ready</button>}
   </div>);
+}
+
+/** Reception or the owner approves the quote for the customer (at the counter, by phone, WhatsApp…), saying how. */
+const HOW = ['in person at the counter', 'phone call', 'WhatsApp', 'SMS', 'email'];
+function ApproveFor({ j, done }) {
+  const [open, setOpen] = useState(false); const [how, setHow] = useState(HOW[0]); const [other, setOther] = useState(''); const [ok, setOk] = useState(false); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const unpriced = j.items.filter((i) => !(i.unit_price > 0)).length;
+  if (!open) return <button className="btn green" onClick={() => setOpen(true)}>✔ Approve for the customer</button>;
+  const save = async (e) => { e.preventDefault(); setErr(null); setBusy(true);
+    try { await write('POST', `/jobs/${j.id}/status`, { status: 'approved', approved_by: `${how === 'other' ? other.trim() || 'other' : how}` }); setOpen(false); done('Approved for the customer. The technician has been told to start.'); } catch (x) { setErr(x); } finally { setBusy(false); } };
+  return (<form className="card" style={{ width: '100%', margin: '8px 0' }} onSubmit={save}>
+    <b>Approve the quote for {j.customer_name}</b>
+    <p className="small muted">Use this when the customer agreed but didn’t press the approve link themselves. Your name is recorded with the approval.</p>
+    <Err e={err} />
+    {unpriced > 0 ? <div className="warn">{unpriced} line{unpriced > 1 ? 's have' : ' has'} no price yet: the owner sets the prices first.</div> : <>
+      <Field label="How did the customer agree?"><select value={how} onChange={(e) => setHow(e.target.value)}>{HOW.map((h) => <option key={h}>{h}</option>)}<option value="other">other…</option></select></Field>
+      {how === 'other' && <Field label="Say how"><input value={other} onChange={(e) => setOther(e.target.value)} required maxLength={100} /></Field>}
+      <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" style={{ width: 'auto' }} checked={ok} onChange={(e) => setOk(e.target.checked)} /> The customer agreed to the total of <b>{money(j.total)}</b>{j.discount > 0 ? ` (after ${j.discount_pct}% discount)` : ''}</label></>}
+    <div className="row"><button className="btn green" disabled={busy || !ok || unpriced > 0}>✔ Approve</button><button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button></div>
+  </form>);
 }
 
 /** Add a line from the store list only: labour (a priced service) or a part (reserved from stock). No typing in. */
