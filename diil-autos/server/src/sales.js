@@ -63,7 +63,7 @@ r.post('/sales', allow(...SELL), wrap((req, res) => {
       if (!it) throw fail(400, 'An item is no longer in the store');
       const qty = Number(l.qty);
       const { available, reserved } = require('./stock');
-      if (qty > available(it)) throw fail(400, `Only ${available(it)} ${it.unit} of ${it.name} free in the store (${reserved(it.id)} reserved for unpaid jobs / sales)`);
+      if (it.kind !== 'labour' && qty > available(it)) throw fail(400, `Only ${available(it)} ${it.unit} of ${it.name} free in the store (${reserved(it.id)} reserved for unpaid jobs / sales)`);
       const price = l.unit_price === '' || l.unit_price == null || req.user.role !== 'owner' ? it.price : Math.max(0, Number(l.unit_price));
       if (!(price > 0)) throw fail(400, `${it.name} has no price yet: the owner sets it in the store list`);
       totalAmt += qty * price;
@@ -73,7 +73,7 @@ r.post('/sales', allow(...SELL), wrap((req, res) => {
       .run(id, number, customerId, customerId ? null : (S(b.customer?.name, 120) || 'Walk-in customer'), Math.round(totalAmt * 100) / 100, S(b.note, 500), req.user.id);
     for (const { it, qty, price } of rows) {
       db.prepare('INSERT INTO sale_items (id, sale_id, item_id, description, qty, unit_price) VALUES (?,?,?,?,?,?)').run(uuid(), id, it.id, `${it.name}${it.part_number ? ` (${it.part_number})` : ''}`, qty, price);
-      require('./stock').hold({ item: it, qty, saleId: id, userId: req.user.id }); // reserved; leaves stock when paid in full
+      if (it.kind !== 'labour') require('./stock').hold({ item: it, qty, saleId: id, userId: req.user.id }); // reserved; leaves stock when paid in full
     }
     if (b.payment && Number(b.payment.amount) > 0) addPayment(id, number, b.payment, req.user.id);
     require('./stock').settleIfPaid({ saleId: id }, req.user.id);

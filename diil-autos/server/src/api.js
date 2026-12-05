@@ -379,17 +379,11 @@ r.post('/jobs/:id/notes', wrap((req, res) => {
   res.status(201).json({ ok: true });
 }));
 
-r.post('/jobs/:id/items', allow('owner', 'receptionist', 'technician', 'cashier', 'storekeeper'), wrap((req, res) => {
+// Quote lines are picked from the store list only (parts and labour), at the list price.
+r.post('/jobs/:id/items', allow('owner', 'receptionist', 'technician', 'storekeeper'), wrap((req, res) => {
   const b = req.body || {};
-  if (!db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: 'Job not found' });
-  const qty = Number(b.qty ?? 1);
-  const price = req.user.role === 'owner' ? Number(b.unit_price ?? 0) : 0; // only the owner sets prices; other lines wait for one
-  if (!S(b.description) || !(qty > 0) || !(price >= 0)) return res.status(400).json({ error: 'Description and quantity are needed' });
-  const id = idOr(b.id);
-  db.prepare('INSERT INTO job_items (id, job_id, kind, description, qty, unit_price) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-    .run(id, req.params.id, ['labour', 'part', 'other'].includes(b.kind) ? b.kind : 'labour', S(b.description, 300), qty, price);
-  touch(req.params.id);
-  res.status(201).json({ id, ...total(req.params.id) });
+  if (!isId(b.item_id)) return res.status(400).json({ error: 'Choose the item or labour from the store list' });
+  res.status(201).json(require('./stock').addToJob({ itemId: b.item_id, jobId: req.params.id, qty: b.qty, id: b.id, unitPrice: b.unit_price }, req.user));
 }));
 r.patch('/items/:id', allow('owner'), wrap((req, res) => res.json(jobs.editItem(req.params.id, req.body || {}, req.user.id))));
 r.delete('/items/:id', allow('owner'), (req, res) => { // only the owner deletes anything

@@ -14,7 +14,7 @@ export default function Sales() {
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false); const [done, setDone] = useState(null);
   const items = stock.data || [];
   const total = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.unit_price || 0), 0);
-  const add = (id) => { const it = items.find((x) => x.id === id); if (!it) return; setLines((ls) => (ls.some((l) => l.item_id === id) ? ls : [...ls, { item_id: id, name: it.name, max: it.qty - (it.reserved || 0), unit: it.unit, qty: 1, unit_price: it.price }])); setPick(''); };
+  const add = (id) => { const it = items.find((x) => x.id === id); if (!it) return; setLines((ls) => (ls.some((l) => l.item_id === id) ? ls : [...ls, { item_id: id, name: it.name, max: it.kind === 'labour' ? undefined : it.qty - (it.reserved || 0), unit: it.unit, qty: 1, unit_price: it.price }])); setPick(''); };
   const setLine = (i, k, v) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, [k]: v } : l)));
   const search = async (e) => { e.preventDefault(); try { setFound((await get(`/search?q=${encodeURIComponent(q)}`)).customers); } catch (x) { setErr(x); } };
   const submit = async () => {
@@ -46,10 +46,10 @@ export default function Sales() {
     </div>
     <div className="card scroll"><h2>2. Items from the store</h2>
       <select value={pick} onChange={(e) => add(e.target.value)} style={{ maxWidth: 520 }}><option value="">+ Add an item…</option>
-        {items.filter((i) => i.qty - (i.reserved || 0) > 0).map((i) => <option key={i.id} value={i.id}>{i.name}{i.part_number ? ` (${i.part_number})` : ''} · {i.qty - (i.reserved || 0)} {i.unit} free · {money(i.price)}</option>)}</select>
+        {items.filter((i) => i.kind === 'labour' || i.qty - (i.reserved || 0) > 0).map((i) => <option key={i.id} value={i.id}>{i.name}{i.part_number ? ` (${i.part_number})` : ''} · {i.kind === 'labour' ? 'labour' : `${i.qty - (i.reserved || 0)} ${i.unit} free`} · {money(i.price)}</option>)}</select>
       {lines.length > 0 && <table style={{ marginTop: 10 }}><thead><tr><th>Item</th><th>Qty</th><th>Price each</th><th>Amount</th><th /></tr></thead><tbody>
         {lines.map((l, i) => <tr key={l.item_id}><td>{l.name}</td>
-          <td><input type="number" min="0.01" step="any" max={l.max} value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} style={{ width: 80 }} /> <span className="small muted">of {l.max}</span></td>
+          <td><input type="number" min="0.01" step="any" max={l.max} value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} style={{ width: 80 }} /> {l.max !== undefined && <span className="small muted">of {l.max}</span>}</td>
           <td>{me()?.role === 'owner' ? <input type="number" min="0" step="any" value={l.unit_price} onChange={(e) => setLine(i, 'unit_price', e.target.value)} style={{ width: 120 }} /> : l.unit_price > 0 ? money(l.unit_price) : <span className="small" style={{ color: 'var(--red)' }}>no price yet (owner)</span>}</td>
           <td>{money(Number(l.qty) * Number(l.unit_price))}</td><td><button className="btn sm ghost" onClick={() => setLines(lines.filter((_, n) => n !== i))}>✕</button></td></tr>)}
         <tr><td colSpan={3}><b>Total</b></td><td><b>{money(total)}</b></td><td /></tr></tbody></table>}

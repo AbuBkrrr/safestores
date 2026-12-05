@@ -33,10 +33,11 @@ test('reception, technician labour, customer approval, counter sale', async () =
   await api.post(`/api/handovers/${inc[0].id}/accept`).set(T);
 
   // Technician picks the lines; the owner prices them; reception sends the quote.
-  await api.post(`/api/jobs/${j.id}/items`).set(T).send({ kind: 'labour', description: 'Diagnosis & wiring repair', unit_price: 15000 });
-  await api.post(`/api/jobs/${j.id}/items`).set(R).send({ kind: 'part', description: 'Relay', unit_price: 2000 });
+  const stockItem = async (body, qty) => { const id = (await api.post('/api/stock').set(O).send({ price: 0, ...body })).body.id; if (qty) await api.patch(`/api/stock/${id}`).set(O).send({ qty }); return id; };
+  await api.post(`/api/jobs/${j.id}/items`).set(T).send({ item_id: await stockItem({ name: 'Diagnosis & wiring repair', kind: 'labour' }), unit_price: 15000 });
+  await api.post(`/api/jobs/${j.id}/items`).set(R).send({ item_id: await stockItem({ name: 'Horn switch' }, 4), unit_price: 2000 });
   const tj = (await api.get(`/api/jobs/${j.id}`).set(T)).body;
-  assert.deepEqual(tj.items.map((i) => [i.kind, i.description, i.unit_price, i.priced]), [['labour', 'Diagnosis & wiring repair', undefined, false], ['part', 'Relay', undefined, false]]);
+  assert.deepEqual(tj.items.map((i) => [i.kind, i.description, i.unit_price, i.priced]), [['labour', 'Diagnosis & wiring repair', undefined, false], ['part', 'Horn switch', undefined, false]]);
   assert.equal((await api.get(`/api/jobs/${j.id}`).set(H.storekeeper)).body.total, undefined); // prices are for the owner and the front desk
   await api.post(`/api/jobs/${j.id}/status`).set(T).send({ status: 'diagnosing' });
   assert.equal((await api.post(`/api/jobs/${j.id}/status`).set(T).send({ status: 'awaiting_approval' })).status, 403); // reception sends quotes
@@ -72,8 +73,6 @@ test('reception, technician labour, customer approval, counter sale', async () =
   const k = H.storekeeper;
   const item = (await api.post('/api/stock').set(k).send({ name: 'Car battery 75Ah', price: 65000, cost: 50000 })).body.id;
   await api.patch(`/api/stock/${item}`).set(k).send({ qty: 3 });
-  assert.match((await api.post('/api/sales').set(R).send({ items: [{ item_id: item, qty: 1 }] })).body.error, /no price/); // the store manager's price was ignored
-  await api.patch(`/api/stock/${item}`).set(O).send({ price: 65000 });
   assert.equal((await api.post('/api/sales').set(R).send({ items: [{ item_id: item, qty: 5 }] })).status, 400);
   const sale = (await api.post('/api/sales').set(R).send({ customer: { id: '11111111-1111-4111-8111-111111111111' }, items: [{ item_id: item, qty: 2 }], payment: { amount: 100000, method: 'transfer' } })).body;
   assert.match(sale.number, /^DS-0000\d\d$/);
@@ -107,11 +106,16 @@ test('only the receiving role accepts a hand-over; history is the owner’s; the
   assert.ok((await api.get(`/api/jobs/${j.id}`).set(O)).body.events.some((e) => e.type === 'handover'));
   assert.deepEqual((await api.get(`/api/jobs/${j.id}`).set(R)).body.events.map((e) => e.type), ['note']);
   // The technician sees every line, never a price.
-  await api.post(`/api/jobs/${j.id}/items`).set(R).send({ kind: 'part', description: 'Fuse box', unit_price: 9000 });
-  await api.post(`/api/jobs/${j.id}/items`).set(T).send({ description: 'Fitting', unit_price: 4000 });
+  const stockItem = async (body, qty) => { const id = (await api.post('/api/stock').set(O).send({ price: 0, ...body })).body.id; if (qty) await api.patch(`/api/stock/${id}`).set(O).send({ qty }); return id; };
+  const fuse = await stockItem({ name: 'Fuse box' }, 2);
+  await api.post(`/api/jobs/${j.id}/items`).set(R).send({ item_id: fuse, unit_price: 9000 });
+  await api.post(`/api/jobs/${j.id}/items`).set(T).send({ item_id: await stockItem({ name: 'Fitting', kind: 'labour' }), unit_price: 4000 });
   const items = (await api.get(`/api/jobs/${j.id}`).set(T)).body.items;
   assert.deepEqual(items.map((i) => [i.description, i.unit_price]), [['Fuse box', undefined], ['Fitting', undefined]]);
-  assert.deepEqual((await api.get(`/api/jobs/${j.id}`).set(O)).body.items.map((i) => i.unit_price), [0, 0]); // waiting for the owner's price
+  assert.deepEqual((await api.get(`/api/jobs/${j.id}`).set(O)).body.items.map((i) => i.unit_price), [0, 0]); // waiting for a price
+  // The store manager prices the store list; lines waiting on that item pick the price up.
+  await api.patch(`/api/stock/${fuse}`).set(K).send({ price: 9000 });
+  assert.deepEqual((await api.get(`/api/jobs/${j.id}`).set(O)).body.items.map((i) => i.unit_price), [9000, 0]);
 });
 
 test('store history: customer items and stock in / out, with who and when', async () => {

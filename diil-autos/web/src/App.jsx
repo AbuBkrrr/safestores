@@ -236,7 +236,7 @@ function Staff() {
           <button className="btn sm ghost" onClick={() => setEd({ id: u.id, name: u.name, phone: u.phone, email: u.email })}>✏️ Edit</button>
           {u.id !== me()?.id && <button className="btn sm ghost" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={() => remove(u)}>🗑 Delete</button>}</td></tr>))}
     </tbody></table></div>
-    <p className="small muted">Roles: <b>Receptionist</b> checks cars in, confirms customer emails, shares job cards, sends customers to the cashier · <b>Store manager</b> signs for cars / devices and parts, receives stock with the supplier invoice · <b>Technician</b> diagnoses, repairs, programs brainboxes and keys, saves device data (only they and the owner open ECU files and key PINs) · <b>Cashier</b> takes payment and hands over · <b>Owner</b> everything, and is the only one who sets prices (only the owner, reception and the cashier see them). Each person confirms their own email the first time they sign in.</p>
+    <p className="small muted">Roles: <b>Receptionist</b> checks cars in, confirms customer emails, shares job cards, sends customers to the cashier · <b>Store manager</b> signs for cars / devices and parts, keeps the store list (parts and labour, with prices), receives stock with the supplier invoice · <b>Technician</b> diagnoses, repairs, programs brainboxes and keys, saves device data (only they and the owner open ECU files and key PINs) · <b>Cashier</b> takes payment and hands over · <b>Owner</b> everything. Quote lines are picked from the store list only; prices come from it (owner and store manager set them; only the owner changes a price on a job). Each person confirms their own email the first time they sign in.</p>
   </>);
 }
 

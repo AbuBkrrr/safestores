@@ -49,21 +49,25 @@ const releaseHolds = ({ jobId, jobItemId }) => (jobItemId
 r.get('/stock', (req, res) => {
   const q = String(req.query.q || '').trim(); const like = `%${q.replace(/[%_]/g, '')}%`;
   res.json(db.prepare(`SELECT *, (SELECT COALESCE(SUM(h.qty), 0) FROM stock_holds h WHERE h.item_id = stock_items.id) AS reserved,
-      (reorder_level IS NOT NULL AND qty <= reorder_level) AS low FROM stock_items
+      (kind = 'part' AND reorder_level IS NOT NULL AND qty <= reorder_level) AS low FROM stock_items
     WHERE ? = '' OR name LIKE ? OR part_number LIKE ? OR barcode = ? ORDER BY name LIMIT 500`).all(q, like, like, q)
-    .map((i) => (req.user.role === 'technician' ? { ...i, cost: undefined, price: undefined } : req.user.role === 'storekeeper' ? { ...i, price: undefined } : i))); // selling prices are for the owner and the front desk
+    .map((i) => (req.user.role === 'technician' ? { ...i, cost: undefined, price: undefined } : i))); // technicians see what is in stock, not prices
 });
 
 function saveItem(b, userId) {
   if (!S(b.name, 120)) throw fail(400, 'Item name is needed');
   const id = idOr(b.id);
-  // Only the owner sets selling prices: anyone else keeps the price already there (or none for a new item).
-  if (db.prepare('SELECT role FROM users WHERE id = ?').get(userId)?.role !== 'owner') b = { ...b, price: db.prepare('SELECT price FROM stock_items WHERE id = ?').get(id)?.price ?? 0 };
-  db.prepare(`INSERT INTO stock_items (id, name, part_number, barcode, unit, cost, price, location, reorder_level) VALUES (?,?,?,?,?,?,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET name = excluded.name, part_number = excluded.part_number, barcode = excluded.barcode, unit = excluded.unit,
+  // Selling prices are set by the owner and the store manager.
+  if (!['owner', 'storekeeper'].includes(db.prepare('SELECT role FROM users WHERE id = ?').get(userId)?.role)) b = { ...b, price: db.prepare('SELECT price FROM stock_items WHERE id = ?').get(id)?.price ?? 0 };
+  const kind = b.kind === 'labour' ? 'labour' : 'part';
+  db.prepare(`INSERT INTO stock_items (id, name, part_number, barcode, unit, cost, price, location, reorder_level, kind) VALUES (?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, name = excluded.name, part_number = excluded.part_number, barcode = excluded.barcode, unit = excluded.unit,
       cost = excluded.cost, price = excluded.price, location = excluded.location, reorder_level = excluded.reorder_level, updated_at = ?`)
     .run(id, S(b.name, 120), S(b.part_number, 80), S(b.barcode, 80), S(b.unit, 20) || 'pcs', Math.max(0, num(b.cost)), Math.max(0, num(b.price)),
-      S(b.location, 60), b.reorder_level === '' || b.reorder_level == null ? null : Math.max(0, num(b.reorder_level)), now());
+      S(b.location, 60), b.reorder_level === '' || b.reorder_level == null ? null : Math.max(0, num(b.reorder_level)), kind, now());
+  // Lines already on open jobs that were waiting for this price get it now.
+  if (num(b.price) > 0) db.prepare(`UPDATE job_items SET unit_price = ? WHERE item_id = ? AND unit_price <= 0
+    AND job_id IN (SELECT id FROM jobs WHERE status NOT IN ('released','cancelled'))`).run(num(b.price), id);
   audit(userId, 'stock.item_saved', 'stock', id);
   return id;
 }
@@ -101,7 +105,7 @@ r.post('/stock/receipts', allow(...STORE), upload.single('file'), wrap((req, res
     stored = `${id}${path.extname(f.originalname || '').slice(0, 8).replace(/[^.\w]/g, '') || (f.mimetype === 'application/pdf' ? '.pdf' : '.jpg')}`;
     fs.renameSync(f.path, path.join(DIR, stored));
   }
-  const ownerPrice = (l) => (req.user.role === 'owner' ? num(l.price) : 0); // only the owner sets selling prices
+  const ownerPrice = (l) => (['owner', 'storekeeper'].includes(req.user.role) ? num(l.price) : 0); // selling prices: owner and store manager
   db.transaction(() => {
     const totalCost = lines.reduce((a, l) => a + num(l.qty) * Math.max(0, num(l.unit_cost)), 0);
     db.prepare('INSERT INTO stock_receipts (id, supplier, invoice_no, invoice_date, total, file_name, file_stored, file_mime, note, user_id) VALUES (?,?,?,?,?,?,?,?,?,?)')
@@ -120,25 +124,21 @@ r.post('/stock/receipts', allow(...STORE), upload.single('file'), wrap((req, res
   res.status(201).json({ id });
 }));
 // Read a photo of a supplier invoice and return its lines for the store manager to check.
-const { ocr, parse, clean } = require('./ocr');
+const { scan } = require('./ocr');
 r.post('/stock/receipts/read', allow(...STORE), upload.single('file'), wrap(async (req, res) => {
   const f = req.file;
   if (!f) return res.status(400).json({ error: 'Take a photo of the invoice' });
   try {
     if (!/^image\//.test(f.mimetype || '')) return res.status(400).json({ error: 'Take a photo of the invoice (PDFs are stored but not read)' });
-    // 1. clean the photo into a scanner-like page and a PDF, 2. read the items from it.
-    const c = await clean(f.path);
-    let text = c ? await ocr(c.image).catch(() => '') : '';
-    if (!c || !parse(text).lines.length) { const t2 = await ocr(f.path); if (!text || parse(t2).lines.length) text = t2; }
-    const out = parse(text);
-    if (c?.pdf) out.pdf = fs.readFileSync(c.pdf).toString('base64'); // the clean copy is kept with the delivery
-    for (const p of [c?.image, c?.pdf]) if (p) fs.rm(p, () => {});
+    // 1. clean the photo into a scanner-like page and a searchable PDF, 2. read the items from it.
+    const { text, pdf, ...out } = await scan(f.path);
+    if (pdf) out.pdf = pdf.toString('base64'); // the clean copy is kept with the delivery
     const sum = out.lines.reduce((a, l) => a + l.qty * l.unit_cost, 0);
     if (out.total) out.total_matches = Math.abs(sum - out.total) <= Math.max(1, out.total * 0.01);
     const known = db.prepare('SELECT id, name, part_number, price FROM stock_items').all();
     for (const l of out.lines) { // match lines to items already in the store
       const k = known.find((x) => (l.part_number && x.part_number && x.part_number.toLowerCase() === l.part_number.toLowerCase()) || x.name.toLowerCase() === l.name.toLowerCase());
-      if (k) Object.assign(l, { item_id: k.id, name: k.name, price: req.user.role === 'owner' ? k.price || '' : '' });
+      if (k) Object.assign(l, { item_id: k.id, name: k.name, price: k.price || '' });
     }
     res.json({ ...out, text });
   } finally { fs.rm(f.path, () => {}); }
@@ -158,28 +158,37 @@ r.get('/stock/receipts/:id/file', allow(...STORE), (req, res) => {
   res.type(s.file_mime || 'application/octet-stream').sendFile(p);
 });
 
-// Use a part from the store on a job: stock goes down, the part goes on the customer's bill.
-r.post('/stock/:id/issue', allow('owner', 'storekeeper', 'technician'), wrap((req, res) => {
-  const b = req.body || {};
-  const it = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(req.params.id);
-  const j = db.prepare('SELECT id, number, status FROM jobs WHERE id = ?').get(b.job_id);
-  if (!it || !j) return res.status(404).json({ error: 'Item or job not found' });
-  if (['released', 'cancelled'].includes(j.status)) return res.status(400).json({ error: 'This job is closed' });
-  const moveId = idOr(b.id);
-  if (db.prepare('SELECT 1 FROM job_items WHERE id = ?').get(moveId)) return res.json({ id: moveId, ...total(j.id) }); // offline replay
-  const qty = num(b.qty, 1);
-  if (!(qty > 0)) return res.status(400).json({ error: 'Quantity is needed' });
-  if (qty > available(it)) return res.status(400).json({ error: `Only ${available(it)} ${it.unit} of ${it.name} free in the store (${reserved(it.id)} reserved for unpaid jobs / sales)` });
-  const price = b.unit_price === '' || b.unit_price == null || req.user.role !== 'owner' ? it.price : Math.max(0, num(b.unit_price)); // the owner's price list; only the owner changes it
+/**
+ * Put an entry from the store list on a job: parts are reserved (they leave stock when the job
+ * is paid), labour is just priced. Every quote line comes from the store list, at its price.
+ */
+function addToJob({ itemId, jobId, qty: q, id, unitPrice }, user) {
+  const it = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(itemId);
+  const j = db.prepare('SELECT id, number, status FROM jobs WHERE id = ?').get(jobId);
+  if (!it || !j) throw fail(404, 'Choose the item or labour from the store list');
+  if (['released', 'cancelled'].includes(j.status)) throw fail(400, 'This job is closed');
+  const lineId = idOr(id);
+  if (db.prepare('SELECT 1 FROM job_items WHERE id = ?').get(lineId)) return { id: lineId, ...total(j.id) }; // offline replay
+  const qty = num(q, 1);
+  if (!(qty > 0)) throw fail(400, 'Quantity is needed');
+  const labour = it.kind === 'labour';
+  if (!labour && qty > available(it)) throw fail(400, `Only ${available(it)} ${it.unit} of ${it.name} free in the store (${reserved(it.id)} reserved for unpaid jobs / sales)`);
+  const price = unitPrice === '' || unitPrice == null || user.role !== 'owner' ? it.price : Math.max(0, num(unitPrice)); // the store list's price; only the owner changes it on a job
   db.transaction(() => {
-    // On the bill now; it leaves stock when the job is paid in full.
-    db.prepare("INSERT INTO job_items (id, job_id, kind, description, qty, unit_price) VALUES (?,?,'part',?,?,?)").run(moveId, j.id, `${it.name}${it.part_number ? ` (${it.part_number})` : ''}`, qty, price);
-    hold({ item: it, qty, jobId: j.id, jobItemId: moveId, userId: req.user.id });
-    event(j.id, 'part_reserved', `${qty} ${it.unit} ${it.name} reserved from the store (taken out of stock when paid)`, req.user.id);
+    db.prepare('INSERT INTO job_items (id, job_id, kind, description, qty, unit_price, item_id) VALUES (?,?,?,?,?,?,?)')
+      .run(lineId, j.id, labour ? 'labour' : 'part', `${it.name}${it.part_number ? ` (${it.part_number})` : ''}`, qty, price, it.id);
+    if (!labour) {
+      hold({ item: it, qty, jobId: j.id, jobItemId: lineId, userId: user.id }); // on the bill now; leaves stock when the job is paid in full
+      event(j.id, 'part_reserved', `${qty} ${it.unit} ${it.name} reserved from the store (taken out of stock when paid)`, user.id);
+    }
     touch(j.id);
   })();
-  res.status(201).json({ id: moveId, ...total(j.id) });
+  return { id: lineId, ...total(j.id) };
+}
+r.post('/stock/:id/issue', allow('owner', 'storekeeper', 'technician', 'receptionist'), wrap((req, res) => {
+  const b = req.body || {};
+  res.status(201).json(addToJob({ itemId: req.params.id, jobId: b.job_id, qty: b.qty, id: b.id, unitPrice: b.unit_price }, req.user));
 }));
 
 module.exports = r;
-Object.assign(module.exports, { resizeHold, hold, available, reserved, settleIfPaid, settleHolds, releaseHolds });
+Object.assign(module.exports, { addToJob, resizeHold, hold, available, reserved, settleIfPaid, settleHolds, releaseHolds });

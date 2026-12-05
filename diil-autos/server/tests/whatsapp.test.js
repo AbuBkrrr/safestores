@@ -45,7 +45,8 @@ test('owner links WhatsApp and manages jobs by message', async () => {
 
   // A job with an unpriced line from reception.
   const j = (await api.post('/api/jobs').set(R).send({ customer: { name: 'Musa Bello', phone: '0803 123 4567' }, vehicle: { make: 'Toyota', model: 'Camry' }, send_email: false })).body;
-  await api.post(`/api/jobs/${j.id}/items`).set(R).send({ kind: 'labour', description: 'Wiring repair', unit_price: 9999 });
+  const lab = (await api.post('/api/stock').set(O).send({ name: 'Wiring repair', kind: 'labour' })).body.id;
+  await api.post(`/api/jobs/${j.id}/items`).set(R).send({ item_id: lab, unit_price: 9999 });
 
   const hook = (from, text, secret = 'app-secret') => {
     const body = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: '1234567890' }, contacts: [{ wa_id: from, profile: { name: 'Someone' } }], messages: [{ from, type: 'text', text: { body: text } }] } }] }] });

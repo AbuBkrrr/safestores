@@ -46,8 +46,10 @@ test('a car goes through the workshop', async () => {
   const tech = db.prepare("SELECT id FROM users WHERE role = 'technician'").get().id;
   await api.patch(`/api/jobs/${jobId}`).set(R).send({ technician_id: tech, bay: 'Bay 2' });
   await api.patch(`/api/jobs/${jobId}`).set(T).send({ diagnosis: 'Immobilizer lost key data; ECU needs reflash' });
-  await api.post(`/api/jobs/${jobId}/items`).set(T).send({ kind: 'labour', description: 'ECU reprogramming', unit_price: 45000 });
-  const it = await api.post(`/api/jobs/${jobId}/items`).set(T).send({ kind: 'part', description: 'Smart key', qty: 2, unit_price: 25000 });
+  const stockItem = async (body, qty) => { const id = (await api.post('/api/stock').set(O).send({ price: 0, ...body })).body.id; if (qty) await api.patch(`/api/stock/${id}`).set(O).send({ qty }); return id; };
+  assert.equal((await api.post(`/api/jobs/${jobId}/items`).set(T).send({ kind: 'labour', description: 'Typed by hand', unit_price: 45000 })).status, 400); // store list only
+  await api.post(`/api/jobs/${jobId}/items`).set(T).send({ item_id: await stockItem({ name: 'ECU reprogramming', kind: 'labour', unit: 'job' }), unit_price: 45000 });
+  const it = await api.post(`/api/jobs/${jobId}/items`).set(T).send({ item_id: await stockItem({ name: 'Smart key' }, 5), qty: 2, unit_price: 25000 });
   assert.equal(it.body.total, 0); // technicians add lines; only the owner prices them
   const lines = db.prepare('SELECT id, description FROM job_items WHERE job_id = ? ORDER BY created_at').all(jobId);
   assert.equal((await api.patch(`/api/items/${lines[0].id}`).set(R).send({ unit_price: 1 })).status, 403);

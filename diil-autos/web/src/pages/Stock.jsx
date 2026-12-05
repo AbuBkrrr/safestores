@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { get, write, upload, postForm, uuid, me, money, when, openUrl, vehicleName } from '../api.js';
-const isOwner = () => me()?.role === 'owner'; // only the owner sets selling prices
+const isOwner = () => ['owner', 'storekeeper'].includes(me()?.role); // the owner and the store manager set selling prices
 import { Link } from 'react-router-dom';
 import { Chip } from '../components/ui.jsx';
 import { CameraButton, Err, Field, useData } from '../components/ui.jsx';
@@ -35,26 +35,29 @@ function Items({ manage }) {
   return (<>
     <div className="card">
       <div className="row"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, part number or barcode" style={{ flex: 1 }} />
-        {manage && <button className="btn" onClick={() => setEdit({ isNew: true, name: '', part_number: '', barcode: '', unit: 'pcs', cost: '', price: '', location: '', reorder_level: '' })}>+ New item</button>}</div>
+        {manage && <button className="btn" onClick={() => setEdit({ isNew: true, kind: 'part', name: '', part_number: '', barcode: '', unit: 'pcs', cost: '', price: '', location: '', reorder_level: '' })}>+ New part</button>}
+        {manage && <button className="btn ghost" onClick={() => setEdit({ isNew: true, kind: 'labour', name: '', unit: 'job', cost: '', price: '' })}>+ New labour / service</button>}</div>
+      <p className="small muted" style={{ margin: '6px 0 0' }}>Everything that goes on a quote comes from this list: parts (counted stock) and labour / services. Add them here, or receive parts from a supplier invoice.</p>
       <Err e={error || err} />
       {edit && <form onSubmit={save} style={{ marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
         <div className="grid">
-          <Field label="Name *"><input value={edit.name} onChange={s('name')} required /></Field>
-          <Field label="Part number"><input value={edit.part_number || ''} onChange={s('part_number')} /></Field>
+          <Field label="Type"><select value={edit.kind || 'part'} onChange={s('kind')}><option value="part">Part / product (counted stock)</option><option value="labour">Labour / service (no stock count)</option></select></Field>
+          <Field label="Name *"><input value={edit.name} onChange={s('name')} required placeholder={edit.kind === 'labour' ? 'e.g. ECU programming, wiring repair' : 'e.g. Spark plug NGK BKR6E'} /></Field>
+          {edit.kind !== 'labour' && <><Field label="Part number"><input value={edit.part_number || ''} onChange={s('part_number')} /></Field>
           <Field label="Barcode"><input value={edit.barcode || ''} onChange={s('barcode')} /></Field>
           <Field label="Unit"><input value={edit.unit || ''} onChange={s('unit')} list="units" /><datalist id="units">{['pcs', 'litre', 'set', 'box', 'metre', 'kg'].map((u) => <option key={u} value={u} />)}</datalist></Field>
-          <Field label="Buying price"><input type="number" min="0" step="any" value={edit.cost} onChange={s('cost')} /></Field>
-          {isOwner() && <Field label="Selling price (owner only)"><input type="number" min="0" step="any" value={edit.price} onChange={s('price')} /></Field>}
-          <Field label="Shelf / location"><input value={edit.location || ''} onChange={s('location')} /></Field>
-          <Field label="Warn when down to"><input type="number" min="0" step="any" value={edit.reorder_level ?? ''} onChange={s('reorder_level')} /></Field>
-          {!edit.isNew && <Field label="Quantity counted now"><input type="number" min="0" step="any" value={edit.qty} onChange={s('qty')} /></Field>}
+          <Field label="Buying price"><input type="number" min="0" step="any" value={edit.cost} onChange={s('cost')} /></Field></>}
+          {isOwner() && <Field label={edit.kind === 'labour' ? 'Price charged' : 'Selling price'}><input type="number" min="0" step="any" value={edit.price} onChange={s('price')} /></Field>}
+          {edit.kind !== 'labour' && <><Field label="Shelf / location"><input value={edit.location || ''} onChange={s('location')} /></Field>
+          <Field label="Warn when down to"><input type="number" min="0" step="any" value={edit.reorder_level ?? ''} onChange={s('reorder_level')} /></Field></>}
+          {!edit.isNew && edit.kind !== 'labour' && <Field label="Quantity counted now"><input type="number" min="0" step="any" value={edit.qty} onChange={s('qty')} /></Field>}
         </div>
         <div className="row"><button className="btn">Save</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancel</button></div>
       </form>}
     </div>
     <div className="card scroll"><table><thead><tr><th>Item</th><th>Part no.</th><th>In stock</th>{manage && isOwner() && <th>Price</th>}<th>Location</th>{manage && <th />}</tr></thead><tbody>
       {(data || []).map((i) => <tr key={i.id}><td><b>{i.name}</b></td><td className="small">{i.part_number}</td>
-        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.qty} {i.unit}{i.low ? ' ⚠️' : ''}{i.reserved > 0 && <div className="small" style={{ color: 'var(--muted)', fontWeight: 500 }}>{i.reserved} reserved (unpaid) · {i.qty - i.reserved} free</div>}</td>{manage && isOwner() && <td>{money(i.price)}</td>}<td className="small">{i.location}</td>
+        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.kind === 'labour' ? <span className="muted small">labour / service</span> : <>{i.qty} {i.unit}</>}{i.low ? ' ⚠️' : ''}{i.reserved > 0 && <div className="small" style={{ color: 'var(--muted)', fontWeight: 500 }}>{i.reserved} reserved (unpaid) · {i.qty - i.reserved} free</div>}</td>{manage && isOwner() && <td>{money(i.price)}</td>}<td className="small">{i.location}</td>
         {manage && <td><button className="btn sm ghost" onClick={() => setEdit({ ...i })}>Edit / count</button></td>}</tr>)}
       {!(data || []).length && <tr><td colSpan={6} className="muted">No items yet.{manage ? ' Receive a delivery to add stock.' : ''}</td></tr>}
     </tbody></table></div>

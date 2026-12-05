@@ -83,8 +83,7 @@ export default function Job() {
     </>}
     {tab === 'bill' && <>
       {!prices && <Lines j={j} act={act} closed={closed} canAdd={is('technician', 'storekeeper')} tech={is('technician')} />}
-      {prices && <Quote j={j} act={act} canEdit={!closed && (tech || front)} owner={u.role === 'owner'} front={front} />}
-      {(tech || store) && !closed && <Parts j={j} act={act} prices={u.role === 'owner'} />}
+      {prices && <Quote j={j} act={act} canEdit={!closed && (tech || front || store)} owner={u.role === 'owner'} front={front} />}
       {cash && <Pay j={j} act={act} owner={u.role === 'owner'} canPay={cash} />}
     </>}
     {tab === 'work' && <><DeviceFiles j={j} act={act} tech={tech} /><Ecu j={j} act={act} tech={tech} /><Keys j={j} act={act} tech={tech} /></>}
@@ -112,13 +111,11 @@ function Diagnosis({ j, act, disabled }) {
 
 /** The bill. Anyone at the front can add lines; only the owner sets prices; reception and the owner give discounts. */
 function Quote({ j, act, canEdit, owner, front }) {
-  const [f, setF] = useState({ kind: 'labour', description: '', qty: 1, unit_price: '' });
-  const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), ...f, qty: Number(f.qty), unit_price: Number(f.unit_price || 0) })).then(() => setF({ ...f, description: '', qty: 1, unit_price: '' })); };
   const unpriced = j.items.filter((i) => !(i.unit_price > 0)).length;
   const { data: cfg } = useData(() => get('/settings'), []);
   const [disc, setDisc] = useState(String(j.discount_pct || ''));
   return (<div className="card"><h2>Quote / bill</h2>
-    {unpriced > 0 && <div className="warn">{unpriced} line{unpriced > 1 ? 's' : ''} waiting for {owner ? 'your' : 'the owner’s'} price. The quote can be sent to the customer once every line is priced.</div>}
+    {unpriced > 0 && <div className="warn">{unpriced} line{unpriced > 1 ? 's' : ''} without a price: set it in the store list{owner ? ' or here' : ' (owner / store manager)'}. The quote can be sent to the customer once every line is priced.</div>}
     <div className="scroll"><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th><th /></tr></thead><tbody>
       {j.items.map((i) => <tr key={i.id}><td>{i.description} <span className="muted small">{i.kind}</span></td>
         <td>{owner && canEdit ? <input key={`q${i.qty}`} type="number" min="0.01" step="any" defaultValue={i.qty} style={{ width: 70 }} onBlur={(e) => Number(e.target.value) !== i.qty && act(() => write('PATCH', `/items/${i.id}`, { qty: Number(e.target.value) }))} /> : i.qty}</td>
@@ -139,13 +136,7 @@ function Quote({ j, act, canEdit, owner, front }) {
       <input type="number" min="0" max={owner ? 100 : cfg?.max_discount_pct} step="any" value={disc} onChange={(e) => setDisc(e.target.value)} style={{ width: 90 }} />
       <button className="btn sm ghost">Apply</button>
       {!owner && <span className="small muted">up to {cfg?.max_discount_pct}% (set by the owner)</span>}</form>}
-    {canEdit && <form className="row" style={{ marginTop: 10 }} onSubmit={add}>
-      <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} style={{ width: 110 }}><option value="labour">Labour</option><option value="part">Part</option><option value="other">Other</option></select>
-      <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. ECU reprogramming, smart key" required style={{ flex: 2, minWidth: 160 }} />
-      <input value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} type="number" min="0.01" step="any" style={{ width: 70 }} />
-      {owner && <input value={f.unit_price} onChange={(e) => setF({ ...f, unit_price: e.target.value })} type="number" min="0" step="any" placeholder="Price" style={{ width: 120 }} />}
-      <button className="btn">Add</button></form>}
-    {canEdit && !owner && <p className="small muted">Lines you add wait for the owner’s price.</p>}
+    {canEdit && <StorePick j={j} act={act} owner={owner} prices />}
     {j.approved_at && <p className="small muted">✅ Approved by the customer {when(j.approved_at)} ({j.approved_by}).</p>}
   </div>);
 }
@@ -359,21 +350,6 @@ function Share({ j, act }) {
   </span>);
 }
 
-/** Take a part from the store for this job: stock goes down and it is added to the bill. */
-function Parts({ j, act, prices }) {
-  const { data } = useData(() => get('/stock'), []);
-  const [f, setF] = useState({ item: '', qty: 1, price: '' });
-  const item = (data || []).find((i) => i.id === f.item);
-  return (<div className="card"><h2>🔩 Parts from the store</h2>
-    {(j.stock_used || []).map((m) => <div key={m.id} className="small">{when(m.created_at)} · {-m.qty} {m.unit} {m.name}</div>)}
-    <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); act(() => write('POST', `/stock/${f.item}/issue`, { id: uuid(), job_id: j.id, qty: Number(f.qty), unit_price: f.price }), prices ? 'Part taken from stock and added to the bill.' : 'Part taken from stock.').then(() => setF({ item: '', qty: 1, price: '' })); }}>
-      <select value={f.item} onChange={(e) => setF({ ...f, item: e.target.value, price: '' })} required style={{ flex: 2, minWidth: 180 }}>
-        <option value="">Choose a part…</option>{(data || []).filter((i) => i.qty - (i.reserved || 0) > 0).map((i) => <option key={i.id} value={i.id}>{i.name}{i.part_number ? ` (${i.part_number})` : ''} · {i.qty - (i.reserved || 0)} {i.unit} free{prices ? ` · ${money(i.price)}` : ''}</option>)}</select>
-      <input type="number" min="0.01" step="any" max={item?.qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} style={{ width: 80 }} />
-      {prices && <input type="number" min="0" step="any" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={item ? `Price ${item.price}` : 'Price'} style={{ width: 120 }} />}
-      <button className="btn">Use on this job</button></form>
-  </div>);
-}
 
 /** Cashier: check the customer's printed job card against the system: scan its QR, compare the details. */
 function VerifyCard({ j }) {
@@ -395,19 +371,35 @@ function VerifyCard({ j }) {
 
 /** Technician / store: put the items and labour on the quote (no prices: the owner prices them, reception sends the quote). */
 function Lines({ j, act, closed, canAdd, tech }) {
-  const [f, setF] = useState({ kind: 'labour', description: '', qty: 1 });
-  const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), ...f, qty: Number(f.qty) }), 'Added to the quote.').then(() => setF({ ...f, description: '', qty: 1 })); };
   return (<div className="card"><h2>🧰 Quote items</h2>
-    <p className="small muted">Add the labour and items this job needs (parts from the store go on below). The owner sets the prices and reception sends the quote to the customer.</p>
+    <p className="small muted">Pick the labour and parts this job needs from the store list. Prices come from the store list; reception sends the quote to the customer.</p>
     {j.items.length > 0 && <table><tbody>{j.items.map((i) => <tr key={i.id}><td>{i.description} <span className="muted small">{i.kind}</span></td><td>× {i.qty}</td>
-      <td className="small">{i.priced ? '✅ priced' : <span style={{ color: 'var(--red)' }}>waiting for price</span>}</td></tr>)}</tbody></table>}
+      <td className="small">{i.priced ? '✅ priced' : <span style={{ color: 'var(--red)' }}>no price yet</span>}</td></tr>)}</tbody></table>}
+    {(j.stock_used || []).length > 0 && <p className="small muted">Parts reserved: {j.stock_used.length} (taken out of stock when the job is paid).</p>}
     {j.approved_at && <p className="ok">✅ Customer approved {when(j.approved_at)} ({j.approved_by}). Start work.</p>}
-    {canAdd && !closed && !j.approved_at && <form className="row" onSubmit={add} style={{ marginTop: 8 }}>
-      <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} style={{ width: 110 }}><option value="labour">Labour</option><option value="part">Part / item</option><option value="other">Other</option></select>
-      <input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="e.g. Wiring repair, ECU programming, relay" required style={{ flex: 2, minWidth: 180 }} />
-      <input type="number" min="0.01" step="any" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} style={{ width: 70 }} />
-      <button className="btn">Add</button></form>}
+    {canAdd && !closed && <StorePick j={j} act={act} />}
     {tech && !closed && ['received', 'diagnosing'].includes(j.status) && j.items.length > 0 && <button className="btn green" style={{ marginTop: 10 }}
-      onClick={() => act(() => post(`/jobs/${j.id}/quote-ready`, {}), 'Reception and the owner have been told: the owner prices it, reception sends it to the customer.')}>📨 Quote items are ready</button>}
+      onClick={() => act(() => post(`/jobs/${j.id}/quote-ready`, {}), 'Reception and the owner have been told.')}>📨 Quote items are ready</button>}
   </div>);
+}
+
+/** Add a line from the store list only: labour (a priced service) or a part (reserved from stock). No typing in. */
+function StorePick({ j, act, owner, prices }) {
+  const { data } = useData(() => get('/stock'), []);
+  const [f, setF] = useState({ item: '', qty: 1, price: '' });
+  const list = data || []; const item = list.find((i) => i.id === f.item);
+  const free = (i) => Math.round((i.qty - (i.reserved || 0)) * 1000) / 1000;
+  const label = (i) => `${i.name}${i.part_number ? ` (${i.part_number})` : ''}${i.kind === 'labour' ? '' : ` · ${free(i)} ${i.unit} free`}${prices && i.price !== undefined ? ` · ${i.price > 0 ? money(i.price) : 'no price'}` : ''}`;
+  const add = (e) => { e.preventDefault(); act(() => write('POST', `/jobs/${j.id}/items`, { id: uuid(), item_id: f.item, qty: Number(f.qty), ...(owner && f.price !== '' ? { unit_price: Number(f.price) } : {}) }), item?.kind === 'labour' ? 'Labour added to the quote.' : 'Part reserved from the store and added to the quote.').then(() => setF({ item: '', qty: 1, price: '' })); };
+  return (<form className="row" style={{ marginTop: 10 }} onSubmit={add}>
+    <select value={f.item} onChange={(e) => setF({ ...f, item: e.target.value, price: '' })} required style={{ flex: 2, minWidth: 200 }}>
+      <option value="">Choose labour or a part from the store list…</option>
+      <optgroup label="Labour / services">{list.filter((i) => i.kind === 'labour').map((i) => <option key={i.id} value={i.id}>{label(i)}</option>)}</optgroup>
+      <optgroup label="Parts / items">{list.filter((i) => i.kind !== 'labour' && free(i) > 0).map((i) => <option key={i.id} value={i.id}>{label(i)}</option>)}</optgroup>
+    </select>
+    <input type="number" min="0.01" step="any" max={item && item.kind !== 'labour' ? free(item) : undefined} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} style={{ width: 80 }} />
+    {owner && <input type="number" min="0" step="any" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder={item ? `Price ${item.price || 0}` : 'Price'} style={{ width: 120 }} />}
+    <button className="btn">Add</button>
+    {list.length === 0 && data && <span className="small muted">The store list is empty: the store manager adds parts and labour (with prices) in Store.</span>}
+  </form>);
 }
