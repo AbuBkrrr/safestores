@@ -48,7 +48,11 @@ test('a car goes through the workshop', async () => {
   await api.patch(`/api/jobs/${jobId}`).set(T).send({ diagnosis: 'Immobilizer lost key data; ECU needs reflash' });
   await api.post(`/api/jobs/${jobId}/items`).set(T).send({ kind: 'labour', description: 'ECU reprogramming', unit_price: 45000 });
   const it = await api.post(`/api/jobs/${jobId}/items`).set(T).send({ kind: 'part', description: 'Smart key', qty: 2, unit_price: 25000 });
-  assert.equal(it.body.total, 95000);
+  assert.equal(it.body.total, 0); // technicians add lines; only the owner prices them
+  const lines = db.prepare('SELECT id, description FROM job_items WHERE job_id = ? ORDER BY created_at').all(jobId);
+  assert.equal((await api.patch(`/api/items/${lines[0].id}`).set(R).send({ unit_price: 1 })).status, 403);
+  await api.patch(`/api/items/${lines[0].id}`).set(O).send({ unit_price: 45000 });
+  assert.equal((await api.patch(`/api/items/${lines[1].id}`).set(O).send({ unit_price: 25000 })).body.total, 95000);
   await api.post(`/api/jobs/${jobId}/status`).set(R).send({ status: 'approved', approved_by: 'phone call' });
   assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(T).send({ status: 'cancelled' })).status, 403);
 

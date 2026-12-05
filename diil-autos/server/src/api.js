@@ -9,13 +9,14 @@ const multer = require('multer');
 const { spawn } = require('child_process');
 const { db, uuid, now, isId, nextJobNumber, audit, FILES_DIR, DATA_DIR } = require('./db');
 const { encrypt, decrypt, sign, verifyEmailToken } = require('./secure');
-const { S, idOr, wrap, event, touch, total, getJob, notify, emailCustomer, approveUrl } = require('./lib');
+const { S, idOr, wrap, event, touch, total, getJob, notify, emailCustomer, approveUrl, BILL_SQL } = require('./lib');
 const mail = require('./mail');
 const { requireAuth, allow } = require('./auth');
 const backup = require('./backup');
 
 const r = express.Router();
-const STATUSES = ['received', 'diagnosing', 'awaiting_approval', 'approved', 'in_progress', 'quality_check', 'ready', 'released', 'cancelled'];
+const jobs = require('./jobActions');
+const { STATUSES } = jobs;
 const STAFF = ['owner', 'receptionist', 'technician', 'cashier', 'storekeeper'];
 const twofa = require('./twofa');
 const userView = (u) => ({ id: u.id, name: u.name, role: u.role, email: u.email || null, email_verified: !!u.email_verified, twofa_enabled: !!u.totp_enabled, twofa_required: twofa.required() });
@@ -164,6 +165,8 @@ function upsertVehicle(v, customerId, userId) {
 }
 // Technicians work on the car only: no customer details, no prices or payments.
 const isTech = (req) => req.user.role === 'technician';
+// Prices are for the owner and reception (and the cashier, who collects the money).
+const seesPrices = (req) => ['owner', 'receptionist', 'cashier'].includes(req.user.role);
 const noCustomer = (o) => ({ ...o, customer_name: undefined, customer_phone: undefined, customer_email: undefined, customer_email_verified: undefined, customer_id: undefined });
 r.use(['/customers', '/customers/:id', '/customers/:id/export'], (req, res, next) => (isTech(req) ? res.status(403).json({ error: 'Technicians do not see customer details' }) : next()));
 const like = (q) => `%${String(q || '').trim().replace(/[%_]/g, '')}%`;
@@ -216,7 +219,7 @@ r.get('/jobs', (req, res) => {
   const mine = req.query.mine ? req.user.id : '';
   const rows = db.prepare(`SELECT j.id, j.number, j.status, j.bay, j.complaint, j.created_at, j.updated_at, j.promised_at, j.custody, j.at_cashier_at, j.technician_id, j.wait_take,
       c.name AS customer_name, c.phone AS customer_phone, v.kind, v.make, v.model, v.plate, v.vin, v.device_type, u.name AS technician_name, h.name AS custody_user_name,
-      (SELECT COALESCE(SUM(qty*unit_price),0) FROM job_items i WHERE i.job_id = j.id) - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.job_id = j.id) AS balance,
+      ROUND(${BILL_SQL} - (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.job_id = j.id), 2) AS balance,
       (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.job_id = j.id AND substr(p.created_at,1,10) = ?) AS paid_today
     FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN vehicles v ON v.id = j.vehicle_id LEFT JOIN users u ON u.id = j.technician_id LEFT JOIN users h ON h.id = j.custody_user_id
     WHERE ((? = '' AND ? = 0) OR (? = 1 AND j.status NOT IN ('released','cancelled')) OR j.status = ?)
@@ -227,7 +230,7 @@ r.get('/jobs', (req, res) => {
       AND (? = '' OR j.number LIKE ? OR v.plate LIKE ? OR v.vin LIKE ? OR c.phone LIKE ? OR c.name LIKE ?)
     ORDER BY j.updated_at DESC LIMIT 300`).all(now().slice(0, 10), st, open ? 1 : 0, open ? 1 : 0, st, custody, custody, mine, mine, mine, req.query.at_cashier ? 1 : 0,
     ...(() => { const v = ['working', 'today', 'owing', 'paid_today'].includes(req.query.view) ? req.query.view : ''; return [v, v, v, now().slice(0, 10), v, v]; })(),
-    String(req.query.q || '').trim(), ...Array(5).fill(like(req.query.q))).map((x) => (isTech(req) ? { ...noCustomer(x), balance: undefined } : x));
+    String(req.query.q || '').trim(), ...Array(5).fill(like(req.query.q))).map((x) => (isTech(req) ? { ...noCustomer(x), balance: undefined } : seesPrices(req) ? x : { ...x, balance: undefined, paid_today: undefined }));
   res.json(rows);
 });
 
@@ -283,10 +286,9 @@ r.get('/jobs/:id', (req, res) => {
   j.handovers = db.prepare(`SELECT h.*, f.name AS from_name, t.name AS to_name, a.name AS accepted_name FROM handovers h LEFT JOIN users f ON f.id = h.from_user_id
     LEFT JOIN users t ON t.id = h.to_user_id LEFT JOIN users a ON a.id = h.accepted_by WHERE h.job_id = ? ORDER BY h.created_at`).all(j.id);
   j.stock_used = db.prepare('SELECT m.*, s.name, s.unit FROM stock_moves m JOIN stock_items s ON s.id = m.item_id WHERE m.job_id = ? ORDER BY m.created_at').all(j.id);
-  if (isTech(req)) {
-    // Their own labour lines only (they price their work); no parts prices, totals or payments.
-    // Every quote line (so they see the full job), with prices only on their own labour lines.
-    Object.assign(j, noCustomer(j), { items: j.items.map((i) => (i.kind === 'labour' ? i : { ...i, unit_price: undefined })), payments: [], total: undefined, paid: undefined, balance: undefined, signature: undefined });
+  if (isTech(req)) Object.assign(j, noCustomer(j), { signature: undefined });
+  if (!seesPrices(req)) { // every line (so they see the whole job), but no prices, totals or payments
+    Object.assign(j, { items: j.items.map((i) => ({ ...i, unit_price: undefined, priced: i.unit_price > 0 })), payments: [], subtotal: undefined, discount: undefined, total: undefined, paid: undefined, balance: undefined });
     j.stock_used = j.stock_used.map((m) => ({ ...m, unit_cost: undefined }));
   }
   if (['technician', 'storekeeper'].includes(req.user.role)) j.release_code = undefined; // only reception / cashier / owner hand cars back
@@ -320,27 +322,54 @@ r.patch('/jobs/:id', wrap((req, res) => {
 }));
 
 r.post('/jobs/:id/status', wrap(async (req, res) => {
-  const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(req.params.id);
-  if (!j) return res.status(404).json({ error: 'Job not found' });
   const { status, note, approved_by } = req.body || {};
-  if (!STATUSES.includes(status) || status === 'released') return res.status(400).json({ error: status === 'released' ? 'Use “Release vehicle” (it checks the release code and payment)' : 'Unknown status' });
-  if (['released', 'cancelled'].includes(j.status) && req.user.role !== 'owner') return res.status(400).json({ error: 'This job is closed; only the owner can reopen it' });
-  if (status === 'cancelled' && !['owner', 'receptionist'].includes(req.user.role)) return res.status(403).json({ error: 'Only reception or the owner can cancel a job' });
-  // Reception records the customer's approval; technicians move the work along.
-  const who = ['approved', 'cancelled'].includes(status) ? ['owner', 'receptionist'] : status === 'awaiting_approval' ? ['owner', 'technician', 'receptionist'] : ['owner', 'technician'];
-  if (!who.includes(req.user.role)) return res.status(403).json({ error: 'Your role cannot make this change' });
-  const extra = status === 'approved' ? ', approved_at = ?, approved_by = ?' : status === 'ready' ? ', ready_at = ?' : '';
-  const vals = status === 'approved' ? [now(), S(approved_by, 200) || 'in person'] : status === 'ready' ? [now()] : [];
-  db.prepare(`UPDATE jobs SET status = ?${extra}, updated_at = ? WHERE id = ?`).run(status, ...vals, now(), j.id);
-  if (status === 'cancelled') require('./stock').releaseHolds({ jobId: j.id }); // reserved parts go back to free stock
-  event(j.id, status, S(note, 2000) || (status === 'approved' ? `Customer approved (${S(approved_by, 200) || 'in person'})` : null), req.user.id);
-  if (status === 'awaiting_approval') {
-    const mailed = await emailCustomer(j.id, 'quote', { approve_url: approveUrl(j.id) });
-    notify({ roles: ['receptionist', 'owner'], except: req.user.id }, j.id, `Quote ready for ${j.number}: ${mailed.sent ? 'emailed to the customer to approve' : 'call the customer for approval'}`);
-  }
-  if (status === 'approved') notify({ users: [j.technician_id], roles: j.technician_id ? [] : ['technician'], except: req.user.id }, j.id, `${j.number} approved by the customer: start work`);
-  if (status === 'ready') { notify({ roles: ['storekeeper', 'receptionist', 'owner'], except: req.user.id }, j.id, `Job done: ${j.number} is ready for pickup`); emailCustomer(j.id, 'ready'); }
-  res.json(getJob(j.id));
+  await jobs.setStatus(req.params.id, status, req.user.id, { note, approved_by });
+  res.json(getJob(req.params.id));
+}));
+// Technician: the lines are on the job; the owner prices them and reception sends the quote.
+r.post('/jobs/:id/quote-ready', allow('owner', 'technician'), wrap((req, res) => {
+  const j = db.prepare('SELECT id, number FROM jobs WHERE id = ?').get(req.params.id);
+  if (!j) return res.status(404).json({ error: 'Job not found' });
+  if (!db.prepare('SELECT 1 FROM job_items WHERE job_id = ?').get(j.id)) return res.status(400).json({ error: 'Add the items and labour first' });
+  const n = jobs.unpriced(j.id);
+  event(j.id, 'quote_ready', 'Items for the quote are in', req.user.id);
+  notify({ roles: ['owner'], except: req.user.id }, j.id, n ? `${j.number}: quote items are in, ${n} line${n > 1 ? 's' : ''} to price` : `${j.number}: quote items are in`);
+  notify({ roles: ['receptionist'], except: req.user.id }, j.id, n ? `${j.number}: quote items are in; waiting for the owner's prices before you send it` : `${j.number}: quote is ready to send to the customer`);
+  res.json({ ok: true, unpriced: n });
+}));
+// Discount in % (reception up to the owner's limit).
+r.post('/jobs/:id/discount', allow('owner', 'receptionist'), wrap((req, res) => res.json(jobs.setDiscount(req.params.id, req.body?.pct, req.user.id))));
+// Shop settings everyone's screens need (no secrets).
+r.get('/settings', (req, res) => res.json({ max_discount_pct: jobs.maxDiscount(), whatsapp_linked: require('./whatsapp').linked() }));
+r.put('/settings/discount', allow('owner'), wrap((req, res) => {
+  const p = Number(req.body?.max_discount_pct);
+  if (!(p >= 0 && p <= 100)) return res.status(400).json({ error: 'Enter a percentage from 0 to 100' });
+  db.prepare("INSERT INTO settings (key, value) VALUES ('max_discount_pct', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(p));
+  audit(req.user.id, 'settings.max_discount', 'settings', null, `${p}%`);
+  res.json({ max_discount_pct: p });
+}));
+// WhatsApp Business link (owner only). The token is write-only: it is never sent back.
+r.get('/settings/whatsapp', allow('owner'), (req, res) => res.json(require('./whatsapp').status()));
+r.put('/settings/whatsapp', allow('owner'), wrap((req, res) => {
+  const wa = require('./whatsapp'); const b = req.body || {};
+  if (b.unlink) { for (const k of ['wa_phone_id', 'wa_token', 'wa_app_secret', 'wa_display_number']) wa.set(k, ''); audit(req.user.id, 'whatsapp.unlinked', 'settings', null); return res.json(wa.status()); }
+  if (b.phone_id !== undefined) { if (b.phone_id && !/^\d{5,30}$/.test(String(b.phone_id).trim())) return res.status(400).json({ error: 'The phone number ID is the long number from Meta (digits only)' }); wa.set('wa_phone_id', String(b.phone_id).trim()); }
+  if (S(b.token, 1000)) wa.set('wa_token', S(b.token, 1000));
+  if (S(b.app_secret, 200)) wa.set('wa_app_secret', S(b.app_secret, 200));
+  if (b.number !== undefined) wa.set('wa_display_number', S(b.number, 30) || '');
+  if (b.template !== undefined) { const t = String(b.template || '').trim(); if (t && !/^[a-z0-9_]{1,512}$/.test(t)) return res.status(400).json({ error: 'Template names are lower-case letters, numbers and _' }); wa.set('wa_template', t); }
+  if (b.template_lang !== undefined) wa.set('wa_template_lang', S(b.template_lang, 15) || 'en');
+  if (b.notify_owner !== undefined) wa.set('wa_notify_owner', b.notify_owner ? '1' : '0');
+  if (!wa.status().verify_token) wa.set('wa_verify_token', crypto.randomBytes(16).toString('hex'));
+  audit(req.user.id, 'whatsapp.settings', 'settings', null);
+  res.json(wa.status());
+}));
+r.post('/settings/whatsapp/test', allow('owner'), wrap(async (req, res) => {
+  const owner = db.prepare('SELECT phone FROM users WHERE id = ?').get(req.user.id);
+  if (!owner?.phone) return res.status(400).json({ error: 'Add your phone number to your staff record first' });
+  const out = await require('./whatsapp').send(owner.phone, 'DiiL Autos is linked to WhatsApp ✅ Reply *help* to see what you can do from here.');
+  if (!out.sent) return res.status(400).json({ error: out.reason });
+  res.json(out);
 }));
 
 r.post('/jobs/:id/notes', wrap((req, res) => {
@@ -353,15 +382,16 @@ r.post('/jobs/:id/notes', wrap((req, res) => {
 r.post('/jobs/:id/items', allow('owner', 'receptionist', 'technician', 'cashier', 'storekeeper'), wrap((req, res) => {
   const b = req.body || {};
   if (!db.prepare('SELECT 1 FROM jobs WHERE id = ?').get(req.params.id)) return res.status(404).json({ error: 'Job not found' });
-  const qty = Number(b.qty ?? 1); const price = Number(b.unit_price ?? 0);
-  if (!S(b.description) || !(qty > 0) || !(price >= 0)) return res.status(400).json({ error: 'Description, quantity and price are needed' });
-  if (req.user.role === 'technician') b.kind = 'labour'; // technicians price their labour; parts come from the store
+  const qty = Number(b.qty ?? 1);
+  const price = req.user.role === 'owner' ? Number(b.unit_price ?? 0) : 0; // only the owner sets prices; other lines wait for one
+  if (!S(b.description) || !(qty > 0) || !(price >= 0)) return res.status(400).json({ error: 'Description and quantity are needed' });
   const id = idOr(b.id);
   db.prepare('INSERT INTO job_items (id, job_id, kind, description, qty, unit_price) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
     .run(id, req.params.id, ['labour', 'part', 'other'].includes(b.kind) ? b.kind : 'labour', S(b.description, 300), qty, price);
   touch(req.params.id);
   res.status(201).json({ id, ...total(req.params.id) });
 }));
+r.patch('/items/:id', allow('owner'), wrap((req, res) => res.json(jobs.editItem(req.params.id, req.body || {}, req.user.id))));
 r.delete('/items/:id', allow('owner'), (req, res) => { // only the owner deletes anything
   const it = db.prepare('SELECT job_id, kind FROM job_items WHERE id = ?').get(req.params.id);
   if (!it) return res.status(404).json({ error: 'Not found' });
@@ -521,7 +551,7 @@ r.get('/dashboard', (req, res) => {
       takings: ['owner', 'cashier'].includes(req.user.role) ? db.prepare('SELECT COALESCE(SUM(amount),0) AS t FROM payments WHERE substr(created_at,1,10) = ?').get(day).t : undefined,
     },
     unpaid: ['owner', 'cashier'].includes(req.user.role) ? db.prepare(`SELECT COALESCE(SUM(t.total - t.paid), 0) AS owed FROM (
-        SELECT j.id, (SELECT COALESCE(SUM(qty*unit_price),0) FROM job_items i WHERE i.job_id = j.id) AS total,
+        SELECT j.id, ${BILL_SQL} AS total,
                (SELECT COALESCE(SUM(amount),0) FROM payments p WHERE p.job_id = j.id) AS paid
         FROM jobs j WHERE j.status <> 'cancelled') t WHERE t.total > t.paid`).get().owed : undefined,
   });

@@ -100,7 +100,7 @@ function ReceptionHome() {
     <div className="row" style={{ marginBottom: 12 }}><Link className="btn" to="/check-in" style={{ fontSize: 17, padding: '12px 18px' }}>➕ Check in a new customer</Link>
       <Link className="btn ghost" to="/sales" style={{ fontSize: 17, padding: '12px 18px' }}>🛒 Sell from the store</Link></div>
     <CustomerFinder />
-    <JobList title="✅ Ready: customer can collect" url="/jobs?status=ready" empty="Nothing ready yet." extra={(j) => `${j.customer_phone || ''} · balance ${money(j.balance)}`}
+    <JobList title="✅ Ready: customer can collect" url="/jobs?status=ready" empty="Nothing ready yet." extra={(j) => `${j.customer_phone || ''}${j.balance !== undefined ? ` · balance ${money(j.balance)}` : ''}`}
       action={(j, reload) => <span className="row"><Link className="btn sm green" to={`/jobs/${j.id}#pay`}>Take payment & release</Link>
         {!j.at_cashier_at && <button className="btn sm ghost" onClick={() => toCashier(j, reload)}>Send to cashier</button>}</span>} />
     <JobList title="⏱ Wait & take: customer is waiting" url="/jobs?status=open" empty="No one waiting." filter={(j) => j.wait_take} extra={(j) => `${PLACE_NAME[j.custody] || ''} · in ${when(j.created_at)}`} />
@@ -130,6 +130,6 @@ function TillHome() {
     </div>
     <JobList title="💳 Customers at the till" url="/jobs?at_cashier=1" empty="Nobody sent to you yet. Reception sends customers here when they come to collect."
       extra={(j) => `balance ${money(j.balance)} · sent ${when(j.at_cashier_at)}`} action={(j) => <Link className="btn sm" to={`/jobs/${j.id}#pay`}>Take payment</Link>} />
-    <JobList title="✅ Ready for pickup" url="/jobs?status=ready" empty="Nothing ready." extra={(j) => `balance ${money(j.balance)}`} />
+    <JobList title="✅ Ready for pickup" url="/jobs?status=ready" empty="Nothing ready." extra={(j) => (j.balance !== undefined ? `balance ${money(j.balance)}` : '')} />
   </>);
 }

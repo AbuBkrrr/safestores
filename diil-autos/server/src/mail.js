@@ -60,6 +60,7 @@ function jobMail(what, j) {
   const items = (j.items || []).length ? `<table style="width:100%;border-collapse:collapse;margin:10px 0;font-size:14px">
 <tr style="background:#f1f5f9"><th align="left" style="padding:6px">Item</th><th align="right" style="padding:6px">Qty</th><th align="right" style="padding:6px">Amount</th></tr>
 ${j.items.map((i) => `<tr><td style="padding:6px;border-top:1px solid #e2e8f0">${esc(i.description)}</td><td align="right" style="padding:6px;border-top:1px solid #e2e8f0">${i.qty}</td><td align="right" style="padding:6px;border-top:1px solid #e2e8f0">${naira(i.qty * i.unit_price)}</td></tr>`).join('')}
+${j.discount ? `<tr><td colspan="2" style="padding:6px;border-top:1px solid #e2e8f0">Discount (${j.discount_pct}%)</td><td align="right" style="padding:6px;border-top:1px solid #e2e8f0">-${naira(j.discount)}</td></tr>` : ''}
 <tr><td colspan="2" style="padding:6px;border-top:2px solid #0f172a"><b>Total</b></td><td align="right" style="padding:6px;border-top:2px solid #0f172a"><b>${naira(j.total)}</b></td></tr>
 <tr><td colspan="2" style="padding:6px">Paid</td><td align="right" style="padding:6px">${naira(j.paid)}</td></tr>
 <tr><td colspan="2" style="padding:6px"><b>Balance</b></td><td align="right" style="padding:6px"><b>${naira(j.balance)}</b></td></tr></table>` : '';

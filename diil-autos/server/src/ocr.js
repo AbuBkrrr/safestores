@@ -2,6 +2,28 @@
 // lines that look like "item … qty … unit price … amount" become stock lines.
 // The store manager checks them before they go into stock.
 const { execFile } = require('child_process');
+const fs = require('fs');
+
+const exec = (cmd, args, timeout = 90000) => new Promise((resolve, reject) => execFile(cmd, args, { timeout, maxBuffer: 8 * 1024 * 1024 }, (err, out) => (err ? reject(err) : resolve(String(out)))));
+
+/**
+ * Clean the photo like a scanner would: grey, shadows and paper colour flattened to white
+ * (only the printing stays), straightened, background around the page trimmed.
+ * Then make a clean, searchable PDF of it. Returns { image, pdf } (paths), or null when the
+ * server has no ImageMagick (the original photo is read instead).
+ */
+async function clean(file) {
+  const image = `${file}-clean.png`; const base = `${file}-clean`;
+  try {
+    await exec('convert', [file, '-auto-orient', '-resize', '2400x2400>', '-colorspace', 'Gray',
+      '(', '+clone', '-blur', '0x25', ')', '-compose', 'Divide_Src', '-composite', '-compose', 'Over', // flat-field: shadows and paper colour → white
+      '-level', '10%,90%', '-background', 'white', '-deskew', '40%', '+repage', // straighten
+      '-fuzz', '10%', '-trim', '+repage', '-bordercolor', 'white', '-border', '30', image], 60000); // cut the background around the page
+  } catch { return null; }
+  let pdf = null;
+  try { await exec('tesseract', [image, base, '--psm', '4', '-l', 'eng', 'pdf']); if (fs.existsSync(`${base}.pdf`)) pdf = `${base}.pdf`; } catch { /* the clean image is still used */ }
+  return { image, pdf };
+}
 
 function run(file, psm) {
   return new Promise((resolve, reject) => {
@@ -35,6 +57,8 @@ function parse(text) {
   if (inv) out.invoice_no = inv[1];
   const d = text.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/);
   if (d) { const y = d[3].length === 2 ? `20${d[3]}` : d[3]; out.invoice_date = `${y}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`; } // day/month/year, as in Nigeria
+  const tot = rows.filter((l) => /\b(grand\s*total|total|amount\s+due)\b/i.test(l) && !/sub\s*-?total/i.test(l)).map((l) => [...l.matchAll(NUM)].map((m) => toNum(m[0])).filter((n) => n > 0).pop()).filter(Boolean).pop();
+  if (tot) out.total = tot;
   for (const row of rows) {
     if (SKIP.test(row)) continue;
     const nums = [...row.matchAll(NUM)].map((m) => ({ v: toNum(m[0]), i: m.index }));
@@ -61,4 +85,4 @@ function parse(text) {
   return out;
 }
 
-module.exports = { ocr, parse };
+module.exports = { ocr, parse, clean };

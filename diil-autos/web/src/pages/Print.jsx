@@ -41,6 +41,7 @@ export default function Print() {
       <h2>Invoice</h2><p>{j.customer_name} · {j.customer_phone}<br />{vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}</p>
       <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>
         {j.items.map((i) => <tr key={i.id}><td>{i.description}</td><td>{i.qty}</td><td>{money(i.unit_price)}</td><td>{money(i.qty * i.unit_price)}</td></tr>)}
+        {j.discount > 0 && <><tr><td colSpan={3}>Subtotal</td><td>{money(j.subtotal)}</td></tr><tr><td colSpan={3}>Discount ({j.discount_pct}%)</td><td>-{money(j.discount)}</td></tr></>}
         <tr><td colSpan={3}><b>Total</b></td><td><b>{money(j.total)}</b></td></tr><tr><td colSpan={3}>Paid</td><td>{money(j.paid)}</td></tr>
         <tr><td colSpan={3}><b>Balance</b></td><td><b>{money(j.balance)}</b></td></tr></tbody></table>
       {j.warranty_days ? <p>Warranty: {j.warranty_days} days from release.</p> : null}

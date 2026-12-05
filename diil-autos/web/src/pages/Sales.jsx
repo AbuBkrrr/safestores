@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { get, write, uuid, money, when } from '../api.js';
+import { get, write, uuid, money, when, me } from '../api.js';
 import { Err, Field, useData } from '../components/ui.jsx';
 
 /** Reception: sell parts / items from the store straight to a customer and build an invoice. */
@@ -50,7 +50,7 @@ export default function Sales() {
       {lines.length > 0 && <table style={{ marginTop: 10 }}><thead><tr><th>Item</th><th>Qty</th><th>Price each</th><th>Amount</th><th /></tr></thead><tbody>
         {lines.map((l, i) => <tr key={l.item_id}><td>{l.name}</td>
           <td><input type="number" min="0.01" step="any" max={l.max} value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} style={{ width: 80 }} /> <span className="small muted">of {l.max}</span></td>
-          <td><input type="number" min="0" step="any" value={l.unit_price} onChange={(e) => setLine(i, 'unit_price', e.target.value)} style={{ width: 120 }} /></td>
+          <td>{me()?.role === 'owner' ? <input type="number" min="0" step="any" value={l.unit_price} onChange={(e) => setLine(i, 'unit_price', e.target.value)} style={{ width: 120 }} /> : l.unit_price > 0 ? money(l.unit_price) : <span className="small" style={{ color: 'var(--red)' }}>no price yet (owner)</span>}</td>
           <td>{money(Number(l.qty) * Number(l.unit_price))}</td><td><button className="btn sm ghost" onClick={() => setLines(lines.filter((_, n) => n !== i))}>✕</button></td></tr>)}
         <tr><td colSpan={3}><b>Total</b></td><td><b>{money(total)}</b></td><td /></tr></tbody></table>}
     </div>

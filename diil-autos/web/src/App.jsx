@@ -10,6 +10,7 @@ import CheckIn from './pages/CheckIn.jsx';
 import Job from './pages/Job.jsx';
 import { Jobs, Vehicles, Vehicle, Customers, Customer } from './pages/Lists.jsx';
 import Print from './pages/Print.jsx';
+import { DiscountLimit, WhatsAppLink } from './components/OwnerSettings.jsx';
 
 function SyncBadge() {
   const [s, set] = useState({ queued: 0, online: navigator.onLine });
@@ -209,6 +210,8 @@ function Staff() {
   const remove = async (u) => { if (!confirm(`Delete ${u.name}? They will no longer be able to sign in. Their past work stays in the history.`)) return; try { await write('DELETE', `/users/${u.id}`); reload(); } catch (x) { alert(x.message); } };
   return (<>
     <TwoFaPolicy />
+    <DiscountLimit />
+    <WhatsAppLink />
     <form className="card" onSubmit={add}><h1>Staff</h1><Err e={err || error} />
       <div className="grid">
         <Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
@@ -233,7 +236,7 @@ function Staff() {
           <button className="btn sm ghost" onClick={() => setEd({ id: u.id, name: u.name, phone: u.phone, email: u.email })}>✏️ Edit</button>
           {u.id !== me()?.id && <button className="btn sm ghost" style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={() => remove(u)}>🗑 Delete</button>}</td></tr>))}
     </tbody></table></div>
-    <p className="small muted">Roles: <b>Receptionist</b> checks cars in, confirms customer emails, shares job cards, sends customers to the cashier · <b>Store manager</b> signs for cars / devices and parts, receives stock with the supplier invoice · <b>Technician</b> diagnoses, repairs, programs brainboxes and keys, saves device data (only they and the owner open ECU files and key PINs) · <b>Cashier</b> takes payment and hands over · <b>Owner</b> everything. Each person confirms their own email the first time they sign in.</p>
+    <p className="small muted">Roles: <b>Receptionist</b> checks cars in, confirms customer emails, shares job cards, sends customers to the cashier · <b>Store manager</b> signs for cars / devices and parts, receives stock with the supplier invoice · <b>Technician</b> diagnoses, repairs, programs brainboxes and keys, saves device data (only they and the owner open ECU files and key PINs) · <b>Cashier</b> takes payment and hands over · <b>Owner</b> everything, and is the only one who sets prices (only the owner, reception and the cashier see them). Each person confirms their own email the first time they sign in.</p>
   </>);
 }
 

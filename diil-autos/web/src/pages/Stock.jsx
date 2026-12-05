@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { get, write, upload, postForm, uuid, me, money, when, openUrl, vehicleName } from '../api.js';
+const isOwner = () => me()?.role === 'owner'; // only the owner sets selling prices
 import { Link } from 'react-router-dom';
 import { Chip } from '../components/ui.jsx';
 import { CameraButton, Err, Field, useData } from '../components/ui.jsx';
@@ -43,7 +44,7 @@ function Items({ manage }) {
           <Field label="Barcode"><input value={edit.barcode || ''} onChange={s('barcode')} /></Field>
           <Field label="Unit"><input value={edit.unit || ''} onChange={s('unit')} list="units" /><datalist id="units">{['pcs', 'litre', 'set', 'box', 'metre', 'kg'].map((u) => <option key={u} value={u} />)}</datalist></Field>
           <Field label="Buying price"><input type="number" min="0" step="any" value={edit.cost} onChange={s('cost')} /></Field>
-          <Field label="Selling price"><input type="number" min="0" step="any" value={edit.price} onChange={s('price')} /></Field>
+          {isOwner() && <Field label="Selling price (owner only)"><input type="number" min="0" step="any" value={edit.price} onChange={s('price')} /></Field>}
           <Field label="Shelf / location"><input value={edit.location || ''} onChange={s('location')} /></Field>
           <Field label="Warn when down to"><input type="number" min="0" step="any" value={edit.reorder_level ?? ''} onChange={s('reorder_level')} /></Field>
           {!edit.isNew && <Field label="Quantity counted now"><input type="number" min="0" step="any" value={edit.qty} onChange={s('qty')} /></Field>}
@@ -51,9 +52,9 @@ function Items({ manage }) {
         <div className="row"><button className="btn">Save</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancel</button></div>
       </form>}
     </div>
-    <div className="card scroll"><table><thead><tr><th>Item</th><th>Part no.</th><th>In stock</th>{manage && <th>Price</th>}<th>Location</th>{manage && <th />}</tr></thead><tbody>
+    <div className="card scroll"><table><thead><tr><th>Item</th><th>Part no.</th><th>In stock</th>{manage && isOwner() && <th>Price</th>}<th>Location</th>{manage && <th />}</tr></thead><tbody>
       {(data || []).map((i) => <tr key={i.id}><td><b>{i.name}</b></td><td className="small">{i.part_number}</td>
-        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.qty} {i.unit}{i.low ? ' ⚠️' : ''}{i.reserved > 0 && <div className="small" style={{ color: 'var(--muted)', fontWeight: 500 }}>{i.reserved} reserved (unpaid) · {i.qty - i.reserved} free</div>}</td>{manage && <td>{money(i.price)}</td>}<td className="small">{i.location}</td>
+        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.qty} {i.unit}{i.low ? ' ⚠️' : ''}{i.reserved > 0 && <div className="small" style={{ color: 'var(--muted)', fontWeight: 500 }}>{i.reserved} reserved (unpaid) · {i.qty - i.reserved} free</div>}</td>{manage && isOwner() && <td>{money(i.price)}</td>}<td className="small">{i.location}</td>
         {manage && <td><button className="btn sm ghost" onClick={() => setEdit({ ...i })}>Edit / count</button></td>}</tr>)}
       {!(data || []).length && <tr><td colSpan={6} className="muted">No items yet.{manage ? ' Receive a delivery to add stock.' : ''}</td></tr>}
     </tbody></table></div>
@@ -78,10 +79,12 @@ function Receive({ onDone }) {
       const fd = new FormData(); fd.append('file', f, f.name || 'invoice.jpg');
       const r = await postForm('/stock/receipts/read', fd);
       setText(r.text || '');
+      // The photo comes back cleaned into a scanner-like PDF: that clean copy is what gets filed with the delivery.
+      if (r.pdf) { const bin = atob(r.pdf); const buf = new Uint8Array(bin.length); for (let n = 0; n < bin.length; n += 1) buf[n] = bin.charCodeAt(n); setFile(new File([buf], `${(r.invoice_no || 'invoice').replace(/[^\w-]/g, '_')}-clean.pdf`, { type: 'application/pdf' })); }
       setH((x) => ({ ...x, supplier: x.supplier || r.supplier || '', invoice_no: x.invoice_no || r.invoice_no || '', invoice_date: r.invoice_date || x.invoice_date }));
       if (r.lines.length) {
         setLines([...r.lines.map((l) => ({ ...blankLine(), ...l, qty: String(l.qty), unit_cost: String(l.unit_cost), price: l.price ? String(l.price) : '' })), blankLine()]);
-        setMsg(`Read ${r.lines.length} item(s) from the invoice. Check them against the paper, then press “Receive into stock”.`);
+        setMsg(`${r.pdf ? 'Cleaned the photo into a PDF and r' : 'R'}ead ${r.lines.length} item(s) from the invoice.${r.total ? (r.total_matches ? ` They add up to the invoice total (${money(r.total)}) ✅.` : ` ⚠ They don't add up to the invoice total (${money(r.total)}): check for a missed or misread line.`) : ''} Check them against the paper, then press “Receive into stock”.`);
       } else setMsg('The photo is saved, but no item lines could be read. Type them in below, or take a flatter, closer photo in good light.');
     } catch (x) { setErr(x); } finally { setReading(false); }
   };
@@ -117,18 +120,18 @@ function Receive({ onDone }) {
           <input type="file" accept="image/*,application/pdf" onChange={(e) => pick(e.target.files[0] || null)} style={{ flex: 1 }} /></div>
         {reading && <div className="warn" style={{ marginTop: 8 }}>⏳ Reading the invoice…</div>}
         {text && <details style={{ marginTop: 6 }}><summary className="small muted">Text read from the photo</summary><pre className="small" style={{ whiteSpace: 'pre-wrap' }}>{text}</pre></details>}
-        {file && <div className="small" style={{ marginTop: 6 }}>✔ {file.name} ({(file.size / 1024).toFixed(0)} KB){file.type.startsWith('image/') && <img src={URL.createObjectURL(file)} alt="" style={{ display: 'block', maxHeight: 160, marginTop: 6, borderRadius: 8 }} />}</div>}
+        {file && <div className="small" style={{ marginTop: 6 }}>✔ {file.name} ({(file.size / 1024).toFixed(0)} KB){file.type === 'application/pdf' && <> · <a href={URL.createObjectURL(file)} target="_blank" rel="noreferrer">open clean PDF</a></>}{file.type.startsWith('image/') && <img src={URL.createObjectURL(file)} alt="" style={{ display: 'block', maxHeight: 160, marginTop: 6, borderRadius: 8 }} />}</div>}
       </Field>
     </div>
     <div className="card scroll"><h2>2. Items on the invoice</h2>
       <datalist id="stock-names">{(items.data || []).map((i) => <option key={i.id} value={i.name} />)}</datalist>
-      <table><thead><tr><th>Item</th><th>Part no.</th><th>Qty</th><th>Buying price (each)</th><th>Selling price</th></tr></thead><tbody>
+      <table><thead><tr><th>Item</th><th>Part no.</th><th>Qty</th><th>Buying price (each)</th>{isOwner() && <th>Selling price</th>}</tr></thead><tbody>
         {lines.map((l, i) => <tr key={l.key}>
           <td><input value={l.name} onChange={(e) => setLine(i, 'name', e.target.value)} list="stock-names" placeholder="e.g. Brake pads" />{l.item_id && <span className="small muted">already in stock</span>}</td>
           <td><input value={l.part_number} onChange={(e) => setLine(i, 'part_number', e.target.value)} style={{ width: 110 }} /></td>
           <td><input type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value)} style={{ width: 80 }} /></td>
           <td><input type="number" min="0" step="any" value={l.unit_cost} onChange={(e) => setLine(i, 'unit_cost', e.target.value)} style={{ width: 120 }} /></td>
-          <td><input type="number" min="0" step="any" value={l.price} onChange={(e) => setLine(i, 'price', e.target.value)} style={{ width: 120 }} /></td></tr>)}
+          {isOwner() && <td><input type="number" min="0" step="any" value={l.price} onChange={(e) => setLine(i, 'price', e.target.value)} style={{ width: 120 }} /></td>}</tr>)}
       </tbody></table>
       <p><b>Invoice total: {money(totalCost)}</b> · {good.length} line(s)</p>
       <Field label="Note"><input value={h.note} onChange={(e) => setH({ ...h, note: e.target.value })} /></Field>

@@ -21,8 +21,7 @@ r.post('/track', (req, res) => {
   const j = /^DA-W?\d{6}$/.test(number) && code.length === 6 && db.prepare(`SELECT j.*, v.kind, v.make, v.model, v.year, v.plate, v.device_type FROM jobs j JOIN vehicles v ON v.id = j.vehicle_id
     WHERE j.number = ? AND j.release_code = ?`).get(number, code);
   if (!j) return res.status(404).json({ error: 'No job matches that number and release code. Check your job card.' });
-  const t = db.prepare('SELECT COALESCE(SUM(qty*unit_price),0) AS t FROM job_items WHERE job_id = ?').get(j.id).t;
-  const p = db.prepare('SELECT COALESCE(SUM(amount),0) AS p FROM payments WHERE job_id = ?').get(j.id).p;
+  const { total: t, paid: p } = require('./lib').total(j.id);
   res.json({
     number: j.number, status: j.status, label: LABEL[j.status] || j.status, step: STEP[j.status] ?? 1,
     vehicle: j.kind === 'device' ? (j.device_type || 'Device') : [j.make, j.model, j.year].filter(Boolean).join(' ') || 'Vehicle', plate: j.plate,
@@ -41,7 +40,8 @@ r.get('/quote/:id', (req, res) => {
     FROM jobs j JOIN customers c ON c.id = j.customer_id JOIN vehicles v ON v.id = j.vehicle_id WHERE j.id = ?`).get(req.params.id);
   if (!j) return res.status(404).json({ error: 'This link is not valid' });
   const items = db.prepare('SELECT kind, description, qty, unit_price FROM job_items WHERE job_id = ? ORDER BY created_at').all(j.id);
-  res.json({ ...j, customer_name: String(j.customer_name).split(' ')[0], items, total: items.reduce((a, i) => a + i.qty * i.unit_price, 0) });
+  const t = require('./lib').total(j.id);
+  res.json({ ...j, customer_name: String(j.customer_name).split(' ')[0], items, subtotal: t.subtotal, discount_pct: t.discount_pct, discount: t.discount, total: t.total });
 });
 r.post('/quote/:id', (req, res) => {
   if (!sigOk(req.params.id, req.body?.s)) return res.status(404).json({ error: 'This link is not valid' });
