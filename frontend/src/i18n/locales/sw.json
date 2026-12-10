@@ -1639,7 +1639,8 @@
     "oneEach": "1 ya kila moja",
     "print": "Chapisha lebo",
     "copies": "Nakala",
-    "pickSome": "Weka idadi ya lebo unazotaka kwa angalau bidhaa moja."
+    "pickSome": "Weka idadi ya lebo unazotaka kwa angalau bidhaa moja.",
+    "printBluetooth": "Chapisha kwenye printa ya lebo"
   },
   "insightsPage": {
     "title": "Uchambuzi",

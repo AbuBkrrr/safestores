@@ -1639,7 +1639,8 @@
     "oneEach": "1 ti ọ̀kọ̀ọ̀kan",
     "print": "Tẹ àmì",
     "copies": "Ẹ̀dà",
-    "pickSome": "Tẹ iye àmì tí o fẹ́ fún ó kéré tán ọjà kan."
+    "pickSome": "Tẹ iye àmì tí o fẹ́ fún ó kéré tán ọjà kan.",
+    "printBluetooth": "Tẹ̀ sórí ẹ̀rọ ìtẹ̀wé àmì"
   },
   "insightsPage": {
     "title": "Ìtúpalẹ̀",

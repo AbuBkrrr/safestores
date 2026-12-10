@@ -1639,7 +1639,8 @@
     "oneEach": "每个 1 张",
     "print": "打印标签",
     "copies": "份数",
-    "pickSome": "请至少为一个商品输入标签数量。"
+    "pickSome": "请至少为一个商品输入标签数量。",
+    "printBluetooth": "用标签打印机打印"
   },
   "insightsPage": {
     "title": "数据分析",

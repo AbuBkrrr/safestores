@@ -10,6 +10,7 @@ import com.getcapacitor.BridgeWebViewClient;
 public class MainActivity extends BridgeActivity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
+    registerPlugin(LabelPrinterPlugin.class); // Bluetooth label printers (QR tags)
     super.onCreate(savedInstanceState);
     // The shop server (on the shop's own network) uses its own certificate.
     // Trust it only for private network addresses, never for internet sites.
