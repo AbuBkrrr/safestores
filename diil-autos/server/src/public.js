@@ -30,18 +30,29 @@ r.post('/track', (req, res) => {
   });
 });
 
-// A tag's QR scanned by anyone: which job the item belongs to and how to reach the workshop.
-// No customer name or money; tag codes carry a random part and this route is rate-limited.
+// A tag's QR scanned by anyone: the owner chooses what it shows (tag_show); the tag
+// label and job number always. Tag codes carry a random part and this route is rate-limited.
+const TAG_FIELDS = ['customer', 'customer_phone', 'vehicle', 'status', 'payment', 'contact'];
+const tagShow = () => {
+  const v = db.prepare("SELECT value FROM settings WHERE key = 'tag_show'").get()?.value;
+  return v == null ? ['vehicle', 'status', 'contact'] : v.split(',').filter((k) => TAG_FIELDS.includes(k));
+};
 r.get('/tag/:code', (req, res) => {
-  const t = db.prepare(`SELECT t.label, j.number, j.status, j.promised_at, v.kind, v.make, v.model, v.year, v.plate, v.device_type
-    FROM tags t JOIN jobs j ON j.id = t.job_id JOIN vehicles v ON v.id = j.vehicle_id WHERE t.code = ?`).get(String(req.params.code || '').trim().toUpperCase().slice(0, 60));
+  const t = db.prepare(`SELECT t.label, j.id, j.number, j.status, j.promised_at, c.name AS customer, c.phone AS customer_phone, v.kind, v.make, v.model, v.year, v.plate, v.device_type
+    FROM tags t JOIN jobs j ON j.id = t.job_id JOIN customers c ON c.id = j.customer_id JOIN vehicles v ON v.id = j.vehicle_id WHERE t.code = ?`).get(String(req.params.code || '').trim().toUpperCase().slice(0, 60));
   if (!t) return res.status(404).json({ error: 'This tag is not known. Please call the workshop.' });
-  const s = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value || null;
-  res.json({
-    tag: t.label, number: t.number, status: t.status, label: LABEL[t.status] || t.status, promised_at: t.promised_at,
-    vehicle: t.kind === 'device' ? (t.device_type || 'Device') : [t.make, t.model, t.year].filter(Boolean).join(' ') || 'Vehicle', plate: t.plate,
-    phone: s('tag_phone') || env('WORKSHOP_PHONE'), address: s('tag_address') || env('WORKSHOP_ADDRESS'),
-  });
+  const show = new Set(tagShow()); const s = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value || null;
+  const out = { tag: t.label, number: t.number };
+  if (show.has('customer')) out.customer = t.customer;
+  if (show.has('customer_phone')) out.customer_phone = t.customer_phone || null;
+  if (show.has('vehicle')) Object.assign(out, { vehicle: t.kind === 'device' ? (t.device_type || 'Device') : [t.make, t.model, t.year].filter(Boolean).join(' ') || 'Vehicle', plate: t.plate || null });
+  if (show.has('status')) Object.assign(out, { status: t.status, label: LABEL[t.status] || t.status, promised_at: t.promised_at });
+  if (show.has('payment')) {
+    const { total: tot, paid } = require('./lib').total(t.id);
+    out.payment = paid <= 0 ? (tot > 0 ? 'Not paid' : 'No charges yet') : paid + 0.005 >= tot ? 'Paid in full' : 'Part paid';
+  }
+  if (show.has('contact')) Object.assign(out, { phone: s('tag_phone') || env('WORKSHOP_PHONE'), address: s('tag_address') || env('WORKSHOP_ADDRESS') });
+  res.json(out);
 });
 
 // The customer's quote link (from the email): see the quote, approve or decline.
@@ -101,3 +112,5 @@ r.post('/enquiry', async (req, res) => {
 });
 
 module.exports = r;
+module.exports.TAG_FIELDS = TAG_FIELDS;
+module.exports.tagShow = tagShow;

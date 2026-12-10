@@ -22,7 +22,9 @@ export function TagContact({ onSaved }) {
   const { data, reload } = useData(() => get('/settings'), []);
   const [f, setF] = useState(null); const [err, setErr] = useState(null); const [ok, setOk] = useState(false);
   if (!data) return null;
-  const v = f ?? { phone: data.tag_phone || '', address: data.tag_address || '' };
+  const v = f ?? { phone: data.tag_phone || '', address: data.tag_address || '', show: data.tag_show || [] };
+  const SHOW = [['customer', 'Customer name'], ['customer_phone', 'Customer phone'], ['vehicle', 'Vehicle and plate'], ['status', 'Job status'], ['payment', 'Payment (paid in full / part paid / not paid)'], ['contact', 'Workshop phone and address']];
+  const tick = (k, on) => setF({ ...v, show: on ? [...v.show, k] : v.show.filter((x) => x !== k) });
   const save = async (e) => { e.preventDefault(); setErr(null); setOk(false); try { await write('PUT', '/settings/tags', v); setOk(true); setF(null); reload(); onSaved?.(); } catch (x) { setErr(x); } };
   return (<form className="card" onSubmit={save}><h2 style={{ marginTop: 0 }}>🏷 Tag contact details</h2>
     <p className="small muted">Printed on every QR tag (label printer and paper), so anyone who finds a key or part can return it. Leave empty to leave them off.</p>
@@ -31,6 +33,9 @@ export function TagContact({ onSaved }) {
       <Field label="Phone number"><input value={v.phone} maxLength={40} inputMode="tel" placeholder="0803 000 0000" onChange={(e) => setF({ ...v, phone: e.target.value })} /></Field>
       <Field label="Address"><input value={v.address} maxLength={120} placeholder="12 Workshop Road, Kano" onChange={(e) => setF({ ...v, address: e.target.value })} /></Field>
     </div>
+    <h3 style={{ margin: '12px 0 4px' }}>When someone scans a tag without signing in, show:</h3>
+    <p className="small muted">The tag name and job number are always shown. Staff who sign in see the whole job.</p>
+    {SHOW.map(([k, l]) => <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '6px 0' }}><input type="checkbox" checked={v.show.includes(k)} onChange={(e) => tick(k, e.target.checked)} /> {l}</label>)}
     <button className="btn sm">Save</button>
   </form>);
 }

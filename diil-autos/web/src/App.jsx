@@ -192,9 +192,12 @@ function PublicTag() {
         {t && <>
           <p style={{ fontSize: 22, fontWeight: 800, margin: '4px 0' }}>🏷 {t.tag}</p>
           <p style={{ margin: '4px 0' }}>Job <b>{t.number}</b></p>
-          <p style={{ margin: '4px 0' }}>{t.vehicle}{t.plate ? ` · ${t.plate}` : ''}</p>
-          <p style={{ margin: '10px 0', padding: 10, borderRadius: 10, background: '#e0ecff', fontWeight: 700 }}>{t.label}</p>
-          {t.status !== 'released' && t.status !== 'cancelled' && <p className="muted">This item belongs to a vehicle being worked on at DiiL Autos. If you found it, please return it or call us.</p>}
+          {t.customer && <p style={{ margin: '4px 0' }}>Customer: <b>{t.customer}</b></p>}
+          {t.customer_phone && <p style={{ margin: '4px 0' }}>Customer phone: <a href={`tel:${t.customer_phone.replace(/[^\d+]/g, '')}`}>{t.customer_phone}</a></p>}
+          {t.vehicle && <p style={{ margin: '4px 0' }}>{t.vehicle}{t.plate ? ` · ${t.plate}` : ''}</p>}
+          {t.label && <p style={{ margin: '10px 0', padding: 10, borderRadius: 10, background: '#e0ecff', fontWeight: 700 }}>{t.label}</p>}
+          {t.payment && <p style={{ margin: '10px 0', padding: 10, borderRadius: 10, fontWeight: 700, background: t.payment === 'Paid in full' ? '#dcfce7' : t.payment === 'Part paid' ? '#fef3c7' : '#fee2e2' }}>💳 {t.payment}</p>}
+          {t.status !== 'released' && t.status !== 'cancelled' && <p className="muted">This item belongs to a vehicle at DiiL Autos. If you found it, please return it or call us.</p>}
           {t.phone && <p style={{ margin: '4px 0' }}>📞 <a href={`tel:${t.phone.replace(/[^\d+]/g, '')}`}>{t.phone}</a></p>}
           {t.address && <p style={{ margin: '4px 0' }}>📍 {t.address}</p>}
           <p className="muted" style={{ fontSize: 13 }}>Tag {code}</p>
