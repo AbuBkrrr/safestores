@@ -33,7 +33,8 @@ import java.util.regex.Pattern;
 /**
  * Bluetooth label printers (FlashLabel Y810BT/Y812BT, A318BT and other TSPL printers) over
  * classic Bluetooth serial (SPP). The web page builds the TSPL bytes; this only finds the
- * printer and sends them, one label at a time, checking the printer is ready (ESC h) first.
+ * printer and sends them, one label at a time, checking a TSPL printer is ready (ESC h) first.
+ * Y50-type printers get "YPL" frames built by the page; the bytes go out the same way.
  */
 @CapacitorPlugin(
   name = "LabelPrinter",
@@ -182,6 +183,7 @@ public class LabelPrinterPlugin extends Plugin {
     if (address == null || address.isEmpty()) { call.reject("Choose the label printer first"); return; }
     final JSArray pages = call.getArray("pages");
     final String data = call.getString("data");
+    final boolean escStatus = call.getBoolean("escStatus", true); // TSPL printers answer ESC h; Y50-type printers don't
     new Thread(() -> {
       try {
         BluetoothSocket s;
@@ -192,7 +194,7 @@ public class LabelPrinterPlugin extends Plugin {
         for (int p = 0; p < n; p++) {
           byte[] bytes = Base64.decode(pages != null ? pages.getString(p) : data, Base64.DEFAULT);
           long until = System.currentTimeMillis() + 20000;
-          while (true) {
+          while (escStatus) {
             int st = status(in, out);
             if (st == -1 || st == 0 || st == 0x08) break; // some printers don't answer; low battery still prints
             if ((st & 0x04) != 0) throw new Exception("The printer is out of labels");
@@ -201,7 +203,7 @@ public class LabelPrinterPlugin extends Plugin {
             Thread.sleep(500);
           }
           for (int i = 0; i < bytes.length; i += 3000) { out.write(bytes, i, Math.min(3000, bytes.length - i)); out.flush(); }
-          Thread.sleep(p + 1 < n ? 1000 : 300);
+          Thread.sleep(p + 1 < n ? (escStatus ? 1000 : 2500) : 600);
         }
         JSObject r = new JSObject(); r.put("printed", n); call.resolve(r);
       } catch (Exception e) {

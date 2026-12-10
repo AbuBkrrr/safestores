@@ -14,6 +14,9 @@
 //                printer shows up as a Bluetooth COM port
 //   • ble      — Chrome on Android/computer, the printer's "…LE" twin
 //   • system   — the normal print dialog (e.g. FlashLabel's Windows driver)
+// Printers of the KNAON / FlashLabel Y50 family (Y50, Y50P, U8…) do not speak
+// TSPL: they take "YPL" frames (see yplJob below). The language is picked from
+// the printer's name, or set by hand in the settings.
 // The same file is used by SAFE Stores and DiiL Autos.
 // ------------------------------------------------------------
 
@@ -36,7 +39,7 @@ export function labelSupport() {
   return { app: !!native(), serial: !!n.serial, ble: !!n.bluetooth, system: true };
 }
 
-const DEFAULTS = { how: '', address: '', name: '', w: 50, h: 30, gap: 'gap', density: 8, speed: 3 };
+const DEFAULTS = { how: '', address: '', name: '', lang: 'auto', w: 50, h: 30, gap: 'gap', density: 8, speed: 3 };
 export function labelSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* storage blocked */ }
@@ -53,7 +56,7 @@ export function saveLabelSettings(patch) {
 /** A white canvas the size of one label, in printer dots. Draw on it, then print it. */
 export function labelCanvas(s = labelSettings()) {
   const c = document.createElement('canvas');
-  c.width = Math.round(s.w * DOTS); c.height = Math.round(s.h * DOTS);
+  c.width = Math.round(s.w) * DOTS; c.height = Math.round(s.h * DOTS);
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
   return c;
 }
@@ -108,6 +111,69 @@ export function tsplJob(canvases, s = labelSettings(), copies = 1) {
   return concat(parts);
 }
 
+// ---- YPL: KNAON / FlashLabel Y50, Y50P, U8 --------------------------------
+// Ported from yplib (MIT License, Copyright (c) 2026 Shaun Lastra,
+// https://github.com/slastra/yplib), which reverse-engineered and verified it on
+// a Y50P over USB, classic Bluetooth and BLE:
+//   frame  := 1a 01 <len:u16 LE> <payload> <crc32:u32 LE> a1
+//   crc32  := reflected CRC-32, poly 0xEDB88320, init 0xCA896ADE, xorout 0xFFFFFFFF
+//   raster := per row 0x18, then runs <colour:1 bit><count-1:7 bits>, row = width in dots
+const YPL_NAME = /^(Y50|U8|YP11|A50|I-P-01)/i;
+export const isYplPrinter = (name) => YPL_NAME.test(String(name || '').trim());
+/** 'tspl' or 'ypl' for this printer (by its name unless set by hand). */
+export function printerLanguage(s = labelSettings(), name = s.name) {
+  if (s.lang === 'tspl' || s.lang === 'ypl') return s.lang;
+  return isYplPrinter(name) ? 'ypl' : 'tspl';
+}
+const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i += 1) { let c = i; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+export function yplCrc(bytes) { let r = 0xca896ade; for (let i = 0; i < bytes.length; i += 1) r = ((r >>> 8) ^ CRC[(r ^ bytes[i]) & 0xff]) >>> 0; return (r ^ 0xffffffff) >>> 0; }
+const hex = (h) => Uint8Array.from(h.match(/../g).map((x) => parseInt(x, 16)));
+export function yplFrame(payload) {
+  const p = typeof payload === 'string' ? hex(payload) : payload; const n = p.length; const c = yplCrc(p);
+  const out = new Uint8Array(n + 9); out.set([0x1a, 0x01, n & 0xff, (n >> 8) & 0xff]); out.set(p, 4);
+  out.set([c & 0xff, (c >>> 8) & 0xff, (c >>> 16) & 0xff, (c >>> 24) & 0xff, 0xa1], 4 + n);
+  return out;
+}
+export const yplStatusRequest = () => yplFrame('050b010000');
+/** One label as a YPL print session. The canvas must be exactly the label width (8 dots per mm). */
+export function yplJob(canvas, s = labelSettings(), job = 8) {
+  const wmm = Math.round(s.w); const w = wmm * 8; const ww = wmm.toString(16).padStart(2, '0');
+  if (canvas.width !== w) throw new Error(`Label width must be whole millimetres (${wmm} mm = ${w} dots)`);
+  const pre = ['0104010000', '0104010000', '01b7010000', '0107010000', '0102010000', ...Array(6).fill('050b010000'),
+    '052001010000', '051101010008', '0519010000', '0536010000', '050b010000', `0541040200${ww}00`, `0538040200${ww}00`, '05400402000000'];
+  const parts = pre.map(yplFrame);
+  parts.push(yplFrame(new Uint8Array([0x05, 0x39, 0x04, 0x01, 0x00, job & 0xff])));
+  const { width, height } = canvas; const px = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+  const rows = [];
+  for (let y = 0; y < height; y += 1) {
+    rows.push(0x18); let x = 0;
+    const ink = (xx) => { const i = (y * width + xx) * 4; const a = px[i + 3] / 255; return ((0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) * a + 255 * (1 - a)) < 160 ? 1 : 0; };
+    while (x < width) { const c = ink(x); let n = 1; while (x + n < width && n < 128 && ink(x + n) === c) n += 1; rows.push((c << 7) | (n - 1)); x += n; }
+  }
+  parts.push(Uint8Array.from(rows));
+  for (const t of ['0521010000', '0537010000', '051a010000', ...Array(10).fill('050b010000')]) parts.push(yplFrame(t));
+  return concat(parts);
+}
+/** The status byte in a YPL reply (0 ready, 1 printing, 2 cover open, 4 no paper), or null. */
+export function yplStatus(buf) {
+  for (let i = 0; i + 9 <= buf.length; i += 1) {
+    if (buf[i] !== 0x1a || buf[i + 1] !== 0x01) continue;
+    const len = buf[i + 2] | (buf[i + 3] << 8); const end = i + 8 + len;
+    if (end >= buf.length || buf[end] !== 0xa1) continue;
+    const p = buf.slice(i + 4, i + 4 + len);
+    const want = (buf[end - 4] | (buf[end - 3] << 8) | (buf[end - 2] << 16) | (buf[end - 1] << 24)) >>> 0;
+    if (yplCrc(p) === want && p[0] === 0x05 && p[1] === 0x0b && p[2] === 0x02 && p.length >= 9) return p[8];
+  }
+  return null;
+}
+const statusText = (v) => ((v & 2) ? 'the printer cover is open' : (v & 4) ? 'the printer is out of labels' : (v & 0x10) ? 'the printer is too hot' : `printer status ${v}`);
+/** Bytes for each label (one entry per label, copies included). */
+export function labelJobs(canvases, s = labelSettings(), copies = 1, name = s.name) {
+  const lang = printerLanguage(s, name);
+  const each = canvases.flatMap((c) => Array(Math.max(1, copies | 0)).fill(c));
+  return lang === 'ypl' ? each.map((c) => yplJob(c, s)) : canvases.map((c) => tsplJob([c], s, copies));
+}
+
 const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 
 /** Printers the Android app can see: paired ones at once, nearby ones after a short search. */
@@ -129,19 +195,54 @@ async function sendSerial(bytes, ask) {
   finally { w.releaseLock(); await new Promise((r) => setTimeout(r, 300)); await serialPort.close().catch(() => {}); }
 }
 
-let bleChar = null;
-async function sendBle(bytes, ask) {
-  if (!bleChar || ask || !bleChar.service.device.gatt.connected) {
-    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE.map(([sv]) => sv) });
-    const server = await dev.gatt.connect(); bleChar = null;
-    for (const [sv, ch] of BLE) { try { bleChar = await (await server.getPrimaryService(sv)).getCharacteristic(ch); break; } catch { /* next */ } } // eslint-disable-line no-await-in-loop
-    if (!bleChar) throw new Error('This Bluetooth device has no printer service. Pick the printer whose name ends in “LE”, or use the app.');
-  }
-  for (let i = 0; i < bytes.length; i += 180) {
-    const chunk = bytes.slice(i, i + 180);
-    await bleChar.writeValueWithoutResponse(chunk).catch(() => bleChar.writeValue(chunk)); // eslint-disable-line no-await-in-loop
+let ble = null; // { dev, ch, inbox }
+async function bleConnect(ask) {
+  if (ble && !ask && ble.dev.gatt.connected) return ble;
+  let dev = null;
+  if (!ask && ble?.dev) dev = ble.dev;
+  if (!dev) dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE.map(([sv]) => sv) });
+  const server = await dev.gatt.connect(); let ch = null; let svc = null;
+  for (const [sv, c] of BLE) { try { svc = await server.getPrimaryService(sv); ch = await svc.getCharacteristic(c); break; } catch { ch = null; } } // eslint-disable-line no-await-in-loop
+  if (!ch) throw new Error('This Bluetooth device has no printer service. Pick the label printer (its name may end in “LE” or “BLE”).');
+  ble = { dev, ch, inbox: [] };
+  try { // status replies (YPL printers answer on 2af0)
+    const n = await svc.getCharacteristic('00002af0-0000-1000-8000-00805f9b34fb');
+    await n.startNotifications();
+    n.addEventListener('characteristicvaluechanged', (e) => { ble.inbox.push(...new Uint8Array(e.target.value.buffer)); if (ble.inbox.length > 4096) ble.inbox.splice(0, 2048); });
+  } catch { /* no status channel: print without it */ }
+  return ble;
+}
+async function bleWrite(b, bytes) {
+  // 20 bytes fits the smallest Bluetooth packet; a short pause stops the printer's buffer overflowing.
+  for (let i = 0; i < bytes.length; i += 20) {
+    const chunk = bytes.slice(i, i + 20);
+    await b.ch.writeValueWithoutResponse(chunk).catch(() => b.ch.writeValue(chunk)); // eslint-disable-line no-await-in-loop
     await new Promise((r) => setTimeout(r, 8)); // eslint-disable-line no-await-in-loop
   }
+}
+async function bleWaitReady(b) {
+  const t0 = Date.now();
+  for (;;) {
+    b.inbox = []; await bleWrite(b, yplStatusRequest()); // eslint-disable-line no-await-in-loop
+    await new Promise((r) => setTimeout(r, 500)); // eslint-disable-line no-await-in-loop
+    const st = yplStatus(Uint8Array.from(b.inbox));
+    if (st === null || st === 0 || st === 8) return; // silent printers just print
+    if (st !== 1) throw new Error(`Not printed: ${statusText(st)}`);
+    if (Date.now() - t0 > 15000) throw new Error('The printer stayed busy');
+  }
+}
+async function sendBle(canvases, s, copies, ask) {
+  const b = await bleConnect(ask);
+  const name = b.dev.name || '';
+  if (name && name !== s.name) saveLabelSettings({ name });
+  const lang = printerLanguage(s, name);
+  const jobs = labelJobs(canvases, s, copies, name);
+  for (let i = 0; i < jobs.length; i += 1) {
+    if (lang === 'ypl') await bleWaitReady(b); // eslint-disable-line no-await-in-loop
+    await bleWrite(b, jobs[i]); // eslint-disable-line no-await-in-loop
+    if (lang === 'ypl' && i + 1 < jobs.length) await new Promise((r) => setTimeout(r, 800)); // eslint-disable-line no-await-in-loop
+  }
+  return `Printed ${jobs.length} label${jobs.length === 1 ? '' : 's'} on ${name || 'the printer'}${lang === 'ypl' ? ' (Y50 mode)' : ''}`;
 }
 
 /** Opens the labels in the normal print dialog, one label per page of the label's size. */
@@ -164,13 +265,17 @@ export async function printLabels(canvases, { ask = false, copies = 1 } = {}) {
   if (s.how === 'app') {
     const p = native(); if (!p) throw new Error('Bluetooth printing needs the Android app on this phone');
     if (!s.address) throw new Error('Choose the label printer first (Label printer settings)');
-    // One label per send: the app checks the printer is ready before each one.
-    await p.print({ address: s.address, pages: canvases.map((c) => b64(tsplJob([c], s, copies))) });
-    return `Printed on ${s.name || 'the label printer'}`;
+    const lang = printerLanguage(s);
+    // One label per send: the app waits until the printer is ready before each one.
+    await p.print({ address: s.address, pages: labelJobs(canvases, s, copies).map(b64), escStatus: lang === 'tspl' });
+    return `Printed on ${s.name || 'the label printer'}${lang === 'ypl' ? ' (Y50 mode)' : ''}`;
   }
-  const bytes = tsplJob(canvases, s, copies);
-  if (s.how === 'serial') { if (!navigator.serial) throw new Error('This browser cannot reach Bluetooth printers: use Chrome or Edge, or the app'); await sendSerial(bytes, ask); return 'Printed'; }
-  if (s.how === 'ble') { if (!navigator.bluetooth) throw new Error('This browser has no Bluetooth: use Chrome, or the app'); await sendBle(bytes, ask); return 'Printed'; }
+  if (s.how === 'serial') {
+    if (!navigator.serial) throw new Error('This browser cannot reach Bluetooth printers: use Chrome or Edge, or the app');
+    await sendSerial(concat(labelJobs(canvases, s, copies)), ask);
+    return 'Printed';
+  }
+  if (s.how === 'ble') { if (!navigator.bluetooth) throw new Error('This browser has no Bluetooth: use Chrome, or the app'); return sendBle(canvases, s, copies, ask); }
   throw new Error('Choose how to reach the label printer');
 }
 

@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { labelSettings, saveLabelSettings, labelSupport, findAppPrinters, printLabels, testLabel } from '../utils/labelPrinter.js';
+import { labelSettings, saveLabelSettings, labelSupport, findAppPrinters, printLabels, testLabel, printerLanguage } from '../utils/labelPrinter.js';
 
 const HOW = {
   app: 'Bluetooth, from this app (Android)',
   serial: 'Bluetooth COM port (Windows app / Chrome on a computer)',
-  ble: 'Bluetooth LE, from Chrome (name ends in “LE”)',
+  ble: 'Bluetooth LE, from Chrome (e.g. Y50_…_BLE)',
   system: 'Print dialog / printer driver (e.g. FlashLabel Windows driver)',
 };
 
@@ -25,7 +25,7 @@ export default function LabelPrinterSetup({ open: startOpen = false }) {
   return (
     <div style={box}>
       <b>🏷 Label printer</b>
-      <p style={{ fontSize: 13, margin: '4px 0', color: '#475569' }}>Prints straight to FlashLabel and other Bluetooth label printers (Y810BT, Y812BT, A318BT…), no FlashLabel app needed. Close the FlashLabel app first: a printer talks to one app at a time.</p>
+      <p style={{ fontSize: 13, margin: '4px 0', color: '#475569' }}>Prints straight to FlashLabel and other Bluetooth label printers (Y50, Y810BT, Y812BT, A318BT…), no FlashLabel app needed. Close the FlashLabel app first: a printer talks to one app at a time.</p>
       {err && <div style={{ color: '#b91c1c', fontSize: 14 }}>{err}</div>}
       {msg && <div style={{ color: '#15803d', fontSize: 14 }}>{msg}</div>}
       <div style={row}><label>Connect by&nbsp;
@@ -45,6 +45,13 @@ export default function LabelPrinterSetup({ open: startOpen = false }) {
         <label>Label width <input type="number" min="15" max="110" value={s.w} onChange={num('w', 15, 110)} style={{ width: 70 }} /> mm</label>
         <label>height <input type="number" min="10" max="200" value={s.h} onChange={num('h', 10, 200)} style={{ width: 70 }} /> mm</label>
       </div>
+      {s.how !== 'system' && <div style={row}>
+        <label>Printer type <select value={s.lang} onChange={(e) => set({ lang: e.target.value })}>
+          <option value="auto">Automatic{s.name ? ` (${printerLanguage({ ...s, lang: 'auto' }) === 'ypl' ? 'Y50 type' : 'TSPL'})` : ''}</option>
+          <option value="tspl">TSPL (Y810BT, Y812BT, A318BT, most label printers)</option>
+          <option value="ypl">Y50 type (Y50, Y50P, U8)</option>
+        </select></label>
+      </div>}
       {s.how !== 'system' && <div style={row}>
         <label>Paper <select value={s.gap} onChange={(e) => set({ gap: e.target.value })}><option value="gap">Labels with gaps</option><option value="mark">Black mark</option><option value="none">Continuous roll</option></select></label>
         <label>Darkness <input type="range" min="1" max="15" value={s.density} onChange={num('density', 1, 15)} /> {s.density}</label>
