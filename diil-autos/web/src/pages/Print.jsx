@@ -1,13 +1,41 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import LabelPrinterSetup from '../components/LabelPrinterSetup.jsx';
+import { labelCanvas, labelSettings, fitText, printLabels } from '../utils/labelPrinter.js';
 import { useParams, Link } from 'react-router-dom';
 import { get, me, money, when, vehicleName } from '../api.js';
 import { QR, Err, useData } from '../components/ui.jsx';
+
+/** One QR tag for a Bluetooth label printer: QR on the left, shop / tag / job / car on the right. */
+async function drawTag(t, j, st = labelSettings()) {
+  const c = labelCanvas(st); const g = c.getContext('2d');
+  const m = 10; const q = Math.min(c.height - 2 * m, Math.round(c.width * 0.45));
+  const qr = document.createElement('canvas');
+  await QRCode.toCanvas(qr, String(t.code), { margin: 0, width: q, errorCorrectionLevel: 'M' });
+  g.imageSmoothingEnabled = false; g.drawImage(qr, m, (c.height - q) / 2, q, q);
+  const x = m + q + 12; const W = c.width - x - m; const H = c.height;
+  const lines = [['DiiL Autos', 0.13, true], [t.label, 0.15, true], [j.number, 0.13, true], [`${vehicleName(j)} ${j.plate || ''}`.trim(), 0.11, false], [t.code, 0.09, false]];
+  const total = lines.reduce((a, [, k]) => a + Math.round(H * k * 1.15), 0);
+  let y = Math.max(m, (H - total) / 2);
+  for (const [text, k, bold] of lines) if (text) y += fitText(g, text, x, y, W, Math.round(H * k), { bold, min: 12 });
+  return c;
+}
+
+function BluetoothTags({ j }) {
+  const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const go = async () => { setErr(''); setMsg(''); setBusy(true); try { setMsg(await printLabels(await Promise.all(j.tags.map((t) => drawTag(t, j))))); } catch (e) { setErr(e.message || String(e)); } finally { setBusy(false); } };
+  return (<div className="noprint" style={{ marginBottom: 12 }}>
+    <div className="row"><button className="btn" disabled={busy || !j.tags.length} onClick={go}>🏷 {busy ? 'Printing…' : `Print ${j.tags.length} tag${j.tags.length === 1 ? '' : 's'} on the label printer`}</button></div>
+    {err && <Err e={err} />}{msg && <div className="ok">{msg}</div>}
+    <LabelPrinterSetup />
+  </div>);
+}
 
 /** Printable: QR tags, the customer's check-in slip (with release code), the invoice. */
 export default function Print() {
   const { id, what } = useParams();
   const { data: j, error } = useData(() => get(`/jobs/${id}`), [id]);
-  useEffect(() => { if (j && !(me()?.role === 'cashier' && what !== 'receipt')) setTimeout(() => window.print(), 600); }, [j]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (j && what !== 'labels' && !(me()?.role === 'cashier' && what !== 'receipt')) setTimeout(() => window.print(), 600); }, [j]); // eslint-disable-line react-hooks/exhaustive-deps
   if (me()?.role === 'cashier' && what !== 'receipt') return <p style={{ padding: 20 }}>The cashier prints receipts only. <Link to={`/jobs/${id}`}>Back to job</Link></p>;
   if (error) return <Err e={error} />;
   if (!j) return <p>Loading…</p>;
@@ -15,7 +43,8 @@ export default function Print() {
     <div><div style={{ fontSize: 26, fontWeight: 900, color: '#0b4fd6' }}>DiiL Autos</div><div style={{ fontSize: 12 }}>Auto electrical repairs & installations</div></div>
     <div style={{ textAlign: 'right' }}><b style={{ fontSize: 18 }}>{j.number}</b><div style={{ fontSize: 12 }}>{when(j.created_at)}</div></div></div>;
   return (<div style={{ padding: 16, maxWidth: 800, margin: '0 auto', background: '#fff', minHeight: '100vh' }}>
-    <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print</button><Link className="btn ghost" to={`/jobs/${j.id}`}>← Back to job</Link></div>
+    <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print{what === 'labels' ? ' on paper' : ''}</button><Link className="btn ghost" to={`/jobs/${j.id}`}>← Back to job</Link></div>
+    {what === 'labels' && <BluetoothTags j={j} />}
     {what === 'labels' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{j.tags.map((t) => <div key={t.code} style={{ border: '1.5px solid #000', borderRadius: 8, padding: 8, width: 240, display: 'flex', gap: 8, alignItems: 'center', pageBreakInside: 'avoid' }}>
       <QR text={t.code} size={90} /><div style={{ fontSize: 12 }}><b style={{ fontSize: 14 }}>DiiL Autos</b><br /><b>{t.label}</b><br />{j.number}<br />{vehicleName(j)} {j.plate}<br /><span style={{ fontSize: 10 }}>{t.code}</span></div></div>)}</div>}
     {what === 'slip' && <div>{head}

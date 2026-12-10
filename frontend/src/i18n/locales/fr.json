@@ -1639,7 +1639,8 @@
     "oneEach": "1 de chaque",
     "print": "Imprimer les étiquettes",
     "copies": "Copies",
-    "pickSome": "Indiquez combien d'étiquettes vous voulez pour au moins un produit."
+    "pickSome": "Indiquez combien d'étiquettes vous voulez pour au moins un produit.",
+    "printBluetooth": "Imprimer sur l'imprimante d'étiquettes"
   },
   "insightsPage": {
     "title": "Analyses",

@@ -6,6 +6,8 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useCurrency } from '../context/CurrencyContext.jsx';
 import { Alert, Toast } from '../components/ui.jsx';
 import { useToast } from '../components/useToast.js';
+import LabelPrinterSetup from '../components/LabelPrinterSetup.jsx';
+import { labelCanvas, labelSettings, fitText, printLabels } from '../utils/labelPrinter.js';
 
 const SIZES = {
   shelf: { label: 'Shelf edge (60 × 30 mm)', w: 60, h: 30, perRow: 3 },
@@ -33,6 +35,28 @@ function svgFor(code) {
     JsBarcode(svg, code, { format: 'CODE128', height: 40, fontSize: 12, margin: 0 });
   }
   return svg.outerHTML;
+}
+
+/** Draws one product label (name, price, barcode) for a Bluetooth label printer. */
+export function drawProductLabel(p, priceText, st = labelSettings()) {
+  const c = labelCanvas(st); const g = c.getContext('2d');
+  const m = 12; const W = c.width - 2 * m; const H = c.height;
+  let y = m;
+  y += fitText(g, `${p.name}${p.variant_label ? ` · ${p.variant_label}` : ''}`, m, y, W, Math.round(H * 0.14), { bold: true, min: 16 });
+  y += fitText(g, priceText, m, y, W, Math.round(H * 0.2), { bold: true, min: 20 });
+  const code = String(p.barcode || p.sku || '');
+  if (code) {
+    const bc = document.createElement('canvas');
+    const format = /^\d{13}$/.test(code) && ean13Check(code.slice(0, 12)) === code[12] ? 'EAN13' : 'CODE128';
+    const bh = Math.max(30, H - y - m - 26);
+    const draw = (width) => { try { JsBarcode(bc, code, { format, width, height: bh, fontSize: 22, margin: 0, displayValue: true }); } catch { JsBarcode(bc, code, { format: 'CODE128', width, height: bh, fontSize: 22, margin: 0 }); } };
+    let mod = 3; draw(mod);
+    while (mod > 1 && bc.width > W) { mod -= 1; draw(mod); }
+    g.imageSmoothingEnabled = false;
+    const sc = Math.min(1, W / bc.width, (H - y - m) / bc.height);
+    g.drawImage(bc, m + (W - bc.width * sc) / 2, y + 4, bc.width * sc, bc.height * sc);
+  }
+  return c;
 }
 
 /** Print shelf-edge price labels and barcode stickers. */
@@ -99,6 +123,15 @@ export default function Labels() {
     setTimeout(() => win.print(), 300);
   };
 
+  const priceOf = (p) => formatCurrency(p.selling_price ?? Number(p.cost_price) * Number(p.price_multiplier));
+  const printBluetooth = async () => {
+    setError('');
+    const canvases = [];
+    for (const p of products) for (let i = 0; i < (Number(qty[p.id]) || 0); i++) canvases.push(drawProductLabel(p, priceOf(p)));
+    if (!canvases.length) { setError(t('labelsPage.pickSome')); return; }
+    try { showToast(await printLabels(canvases), 'success'); } catch (err) { setError(err.message); }
+  };
+
   return (
     <div>
       <div className="topbar"><div><h1>{t('labelsPage.title')}</h1><p className="muted">{t('labelsPage.subtitle')}</p></div></div>
@@ -114,7 +147,9 @@ export default function Labels() {
           </select>
           <button className="btn small secondary" onClick={() => setQty(Object.fromEntries(visible.map((p) => [p.id, 1])))}>{t('labelsPage.oneEach')}</button>
           <button className="btn" onClick={print}>🖨️ {t('labelsPage.print')}</button>
+          <button className="btn" onClick={printBluetooth}>🏷 {t('labelsPage.printBluetooth')}</button>
         </div>
+        <LabelPrinterSetup />
         <div className="table-wrap mt-1">
           <table>
             <thead><tr><th>{t('products.name')}</th><th>{t('products.barcode')}</th><th>{t('products.sellPrice')}</th><th>{t('labelsPage.copies')}</th></tr></thead>

@@ -1639,7 +1639,8 @@
     "oneEach": "1 n'ime nke ọ bụla",
     "print": "Bipụta akara",
     "copies": "Mbipụta",
-    "pickSome": "Tinye ole akara ị chọrọ maka opekata mpe otu ngwa ahịa."
+    "pickSome": "Tinye ole akara ị chọrọ maka opekata mpe otu ngwa ahịa.",
+    "printBluetooth": "Bipụta na igwe mbipụta akara"
   },
   "insightsPage": {
     "title": "Nyocha",

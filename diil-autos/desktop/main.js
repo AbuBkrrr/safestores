@@ -33,7 +33,8 @@ function open(url) {
     win = new BrowserWindow({ width: 1280, height: 820, minWidth: 380, title: 'DiiL Autos', autoHideMenuBar: true, backgroundColor: '#f4f7fc', icon: path.join(__dirname, 'build', 'icon.png'),
       webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') } });
     win.webContents.setUserAgent(`${win.webContents.getUserAgent()} DiiLAutosApp`);
-    win.webContents.setWindowOpenHandler(({ url: u }) => { if (!u.startsWith('file:') && new URL(u).origin !== siteOrigin) { shell.openExternal(u); return { action: 'deny' }; } return { action: 'allow' }; });
+    win.webContents.setWindowOpenHandler(({ url: u }) => { if (!u || u === 'about:blank') return { action: 'allow' }; // label print preview
+      if (!u.startsWith('file:') && new URL(u).origin !== siteOrigin) { shell.openExternal(u); return { action: 'deny' }; } return { action: 'allow' }; });
     win.webContents.on('will-navigate', (e, u) => { if (!u.startsWith('file:') && new URL(u).origin !== siteOrigin) { e.preventDefault(); shell.openExternal(u); } });
     win.on('close', (e) => { if (cfg?.mode === 'shop' && !quitting) { e.preventDefault(); win.hide(); } }); // the shop server keeps running in the tray
   }
@@ -94,6 +95,15 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
     const u = details.requestingUrl || wc.getURL();
     cb(!u.startsWith('file:') && new URL(u).origin === siteOrigin && ['media', 'notifications', 'clipboard-sanitized-write'].includes(perm));
+  });
+  // Bluetooth label printers: a paired printer is a Bluetooth COM port (Web Serial). Only the shop's own pages may use it.
+  const ours = (o) => { try { return new URL(o).origin === siteOrigin; } catch { return false; } };
+  session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => (perm === 'serial' ? ours(origin) : true));
+  session.defaultSession.setDevicePermissionHandler((d) => d.deviceType === 'serial' && ours(d.origin));
+  session.defaultSession.on('select-serial-port', (e, ports, wc, cb) => {
+    e.preventDefault();
+    const bt = ports.filter((p) => /bluetooth|bthenum/i.test(`${p.displayName || ''} ${p.portName || ''}`));
+    cb((bt[0] || ports[0])?.portId || '');
   });
   // Ctrl+Shift+S opens the set-up screen in every mode.
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'DiiL Autos', submenu: [

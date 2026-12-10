@@ -1639,7 +1639,8 @@
     "oneEach": "1 of each",
     "print": "Print labels",
     "copies": "Copies",
-    "pickSome": "Enter how many labels you want for at least one product."
+    "pickSome": "Enter how many labels you want for at least one product.",
+    "printBluetooth": "Print on label printer"
   },
   "insightsPage": {
     "title": "Insights",
