@@ -213,11 +213,19 @@ async function bleConnect(ask) {
   return ble;
 }
 async function bleWrite(b, bytes) {
-  // 20 bytes fits the smallest Bluetooth packet; a short pause stops the printer's buffer overflowing.
-  for (let i = 0; i < bytes.length; i += 20) {
-    const chunk = bytes.slice(i, i + 20);
-    await b.ch.writeValueWithoutResponse(chunk).catch(() => b.ch.writeValue(chunk)); // eslint-disable-line no-await-in-loop
-    await new Promise((r) => setTimeout(r, 8)); // eslint-disable-line no-await-in-loop
+  // Every write waits for the printer's acknowledgement, so no packet is lost (a lost one
+  // shifts every following row of the label). Big pieces first; small ones if the link refuses.
+  for (let i = 0; i < bytes.length;) {
+    const n = b.chunk || 180;
+    const chunk = bytes.slice(i, i + n);
+    try {
+      if (b.ch.properties?.write) await b.ch.writeValueWithResponse(chunk); // eslint-disable-line no-await-in-loop
+      else { await b.ch.writeValueWithoutResponse(chunk); await new Promise((r) => setTimeout(r, 25)); } // eslint-disable-line no-await-in-loop
+      i += chunk.length;
+    } catch (e) {
+      if (n <= 20) throw e;
+      b.chunk = 20; // retry this piece smaller
+    }
   }
 }
 async function bleWaitReady(b) {

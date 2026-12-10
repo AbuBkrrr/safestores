@@ -6,18 +6,21 @@ import { useParams, Link } from 'react-router-dom';
 import { get, post, me, money, when, vehicleName } from '../api.js';
 import { QR, Err, useData } from '../components/ui.jsx';
 
+/** What a tag's QR holds: a link that opens the job (any phone camera), which the app's scanner also reads. */
+export const tagLink = (code) => `${window.location.origin}/scan?code=${encodeURIComponent(code)}`;
+
 /** One QR tag for a Bluetooth label printer: QR on the left, shop / tag / job / car on the right. */
 async function drawTag(t, j, shop = {}, st = labelSettings()) {
   const c = labelCanvas(st); const g = c.getContext('2d');
   const m = 10; const q = Math.min(c.height - 2 * m, Math.round(c.width * 0.45));
   const qr = document.createElement('canvas');
-  await QRCode.toCanvas(qr, String(t.code), { margin: 0, width: q, errorCorrectionLevel: 'M' });
+  await QRCode.toCanvas(qr, tagLink(t.code), { margin: 0, width: q, errorCorrectionLevel: 'M' });
   g.imageSmoothingEnabled = false; g.drawImage(qr, m, (c.height - q) / 2, q, q);
   const x = m + q + 12; const W = c.width - x - m; const H = c.height;
-  const lines = [['DiiL Autos', 0.13, true], [t.label, 0.15, true], [j.number, 0.13, true], [`${vehicleName(j)} ${j.plate || ''}`.trim(), 0.11, false], [t.code, 0.09, false], [shop.tag_phone && `Tel: ${shop.tag_phone}`, 0.1, true], [shop.tag_address, 0.08, false]];
+  const lines = [['DiiL Autos', 0.12, true], [t.label, 0.15, true], [j.number, 0.13, true], [`${vehicleName(j)} ${j.plate || ''}`.trim(), 0.11, true], [t.code, 0.09, true], [shop.tag_phone && `Tel: ${shop.tag_phone}`, 0.1, true], [shop.tag_address, 0.08, false]];
   const total = lines.reduce((a, [text, k]) => a + (text ? Math.round(H * k * 1.15) : 0), 0);
   let y = Math.max(m, (H - total) / 2);
-  for (const [text, k, bold] of lines) if (text) y += fitText(g, text, x, y, W, Math.round(H * k), { bold, min: 12 });
+  for (const [text, k, bold] of lines) if (text) y += fitText(g, text, x, y, W, Math.round(H * k), { bold, min: 17 }); // thermal heads lose thin, tiny text
   return c;
 }
 
@@ -53,7 +56,7 @@ export default function Print() {
     <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print{what === 'labels' ? ' on paper' : ''}</button><Link className="btn ghost" to={`/jobs/${j.id}`}>← Back to job</Link></div>
     {what === 'labels' && <BluetoothTags j={j} shop={shop || {}} pick={pick} setPick={setPick} reload={reload} />}
     {what === 'labels' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{j.tags.filter((t) => pick[t.code] !== false).map((t) => <div key={t.code} style={{ border: '1.5px solid #000', borderRadius: 8, padding: 8, width: 240, display: 'flex', gap: 8, alignItems: 'center', pageBreakInside: 'avoid' }}>
-      <QR text={t.code} size={90} /><div style={{ fontSize: 12 }}><b style={{ fontSize: 14 }}>DiiL Autos</b><br /><b>{t.label}</b><br />{j.number}<br />{vehicleName(j)} {j.plate}<br /><span style={{ fontSize: 10 }}>{t.code}</span>{shop?.tag_phone && <><br /><b>☎ {shop.tag_phone}</b></>}{shop?.tag_address && <><br /><span style={{ fontSize: 10 }}>{shop.tag_address}</span></>}</div></div>)}</div>}
+      <QR text={tagLink(t.code)} size={90} /><div style={{ fontSize: 12 }}><b style={{ fontSize: 14 }}>DiiL Autos</b><br /><b>{t.label}</b><br />{j.number}<br />{vehicleName(j)} {j.plate}<br /><span style={{ fontSize: 10 }}>{t.code}</span>{shop?.tag_phone && <><br /><b>☎ {shop.tag_phone}</b></>}{shop?.tag_address && <><br /><span style={{ fontSize: 10 }}>{shop.tag_address}</span></>}</div></div>)}</div>}
     {what === 'slip' && <div>{head}
       <h2>Vehicle check-in slip</h2>
       <p><b>Customer:</b> {j.customer_name} · {j.customer_phone}<br /><b>{j.kind === 'device' ? 'Device' : 'Vehicle'}:</b> {vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}<br />

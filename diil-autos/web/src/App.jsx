@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Routes, Route, NavLink, Navigate, useNavigate, Link } from 'react-router-dom';
+import { Routes, Route, NavLink, Navigate, useNavigate, useLocation, Link } from 'react-router-dom';
 import { get, write, post, me, token, setSession, onSync, queueCount, flush, money, when, vehicleName, download, ROLE_NAME } from './api.js';
 import { Chip, Err, Field, useData, QrScanner, EmailConfirm, PasswordInput, QR } from './components/ui.jsx';
 import Home from './pages/Home.jsx';
@@ -114,7 +114,7 @@ function Login() {
   const nav = useNavigate();
   const [setup, setSetup] = useState(null); const [f, setF] = useState({ name: '', phone: '', password: '' }); const [err, setErr] = useState(null);
   const [step2, setStep2] = useState(null); const [code, setCode] = useState('');
-  const done = (d) => { setSession(d.token, { ...d.user, email_required: !!d.email_required }); if (d.backup_left !== undefined && d.backup_left < 3) alert(`Only ${d.backup_left} backup code(s) left. Make new ones on the Security page.`); window.location.replace('/home'); }; // a full load so the whole app sees the new session
+  const done = (d) => { setSession(d.token, { ...d.user, email_required: !!d.email_required }); if (d.backup_left !== undefined && d.backup_left < 3) alert(`Only ${d.backup_left} backup code(s) left. Make new ones on the Security page.`); let back = '/home'; try { back = sessionStorage.getItem('after_login') || '/home'; sessionStorage.removeItem('after_login'); } catch { /* storage blocked */ } window.location.replace(back.startsWith('/') ? back : '/home'); }; // a full load so the whole app sees the new session
   const [syncing, setSyncing] = useState(false);
   useEffect(() => { get('/setup').then((d) => { setSetup(!!d.needsSetup); setSyncing(!!d.syncing); }).catch(() => setSetup(false)); }, []);
   const submit = async (e) => {
@@ -171,9 +171,18 @@ export function Dashboard() {
   </>);
 }
 
+/** Signed out: go to sign-in, then come back to a scanned tag's job. */
+function ToLogin() {
+  const loc = useLocation();
+  if (loc.pathname === '/scan' && loc.search) { try { sessionStorage.setItem('after_login', `/scan${loc.search}`); } catch { /* storage blocked */ } }
+  return <Navigate to="/login" />;
+}
+
 // Scan a QR tag: the camera opens straight away (any phone or laptop); or type / USB-scan the code.
 function Scan() {
   const nav = useNavigate(); const [code, setCode] = useState(''); const [err, setErr] = useState(null); const [cam, setCam] = useState(true); const [n, setN] = useState(0);
+  const linked = new URLSearchParams(useLocation().search).get('code'); // a tag's QR opened with the phone camera
+  useEffect(() => { if (linked) go(linked); }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = async (c) => {
     setErr(null);
     const v = String(c || '').trim(); const m = v.match(/(DA-W?\d{6}(?:-[0-9A-F]{6})?)/i); // the QR may hold a link or the bare code
@@ -318,7 +327,7 @@ export default function App() {
       <Route path="/staff" element={can('owner') ? <Staff /> : <Navigate to="/home" />} />
       <Route path="/backups" element={can('owner') ? <Backups /> : <Navigate to="/home" />} />
       <Route path="*" element={<Navigate to="/home" />} />
-    </Routes></Shell> : <Navigate to="/login" />} />
+    </Routes></Shell> : <ToLogin />} />
   </Routes>);
 }
 
