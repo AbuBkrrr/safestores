@@ -17,6 +17,24 @@ export function DiscountLimit() {
   </form>);
 }
 
+/** Owner: the shop's phone number and address printed on every QR tag. */
+export function TagContact() {
+  const { data, reload } = useData(() => get('/settings'), []);
+  const [f, setF] = useState(null); const [err, setErr] = useState(null); const [ok, setOk] = useState(false);
+  if (!data) return null;
+  const v = f ?? { phone: data.tag_phone || '', address: data.tag_address || '' };
+  const save = async (e) => { e.preventDefault(); setErr(null); setOk(false); try { await write('PUT', '/settings/tags', v); setOk(true); setF(null); reload(); } catch (x) { setErr(x); } };
+  return (<form className="card" onSubmit={save}><h2 style={{ marginTop: 0 }}>🏷 Tag contact details</h2>
+    <p className="small muted">Printed on every QR tag (label printer and paper), so anyone who finds a key or part can return it. Leave empty to leave them off.</p>
+    <Err e={err} />{ok && <div className="ok">Saved.</div>}
+    <div className="grid">
+      <Field label="Phone number"><input value={v.phone} maxLength={40} inputMode="tel" placeholder="0803 000 0000" onChange={(e) => setF({ ...v, phone: e.target.value })} /></Field>
+      <Field label="Address"><input value={v.address} maxLength={120} placeholder="12 Workshop Road, Kano" onChange={(e) => setF({ ...v, address: e.target.value })} /></Field>
+    </div>
+    <button className="btn sm">Save</button>
+  </form>);
+}
+
 /** Owner: link the shop's WhatsApp Business number (Meta WhatsApp Cloud API). */
 export function WhatsAppLink() {
   const { data, reload } = useData(() => get('/settings/whatsapp'), []);

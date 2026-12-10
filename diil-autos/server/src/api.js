@@ -340,7 +340,16 @@ r.post('/jobs/:id/quote-ready', allow('owner', 'technician'), wrap((req, res) =>
 // Discount in % (reception up to the owner's limit).
 r.post('/jobs/:id/discount', allow('owner', 'receptionist'), wrap((req, res) => res.json(jobs.setDiscount(req.params.id, req.body?.pct, req.user.id))));
 // Shop settings everyone's screens need (no secrets).
-r.get('/settings', (req, res) => res.json({ max_discount_pct: jobs.maxDiscount(), whatsapp_linked: require('./whatsapp').linked() }));
+const setting = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value || '';
+r.get('/settings', (req, res) => res.json({ max_discount_pct: jobs.maxDiscount(), whatsapp_linked: require('./whatsapp').linked(), tag_phone: setting('tag_phone'), tag_address: setting('tag_address') }));
+// The shop's phone number and address printed on QR tags (owner).
+r.put('/settings/tags', allow('owner'), wrap((req, res) => {
+  const phone = S(req.body?.phone, 40) || ''; const address = S(req.body?.address, 120) || '';
+  const put = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+  put.run('tag_phone', phone); put.run('tag_address', address);
+  audit(req.user.id, 'settings.tag_contact', 'settings', null, [phone, address].filter(Boolean).join(' · '));
+  res.json({ tag_phone: phone, tag_address: address });
+}));
 r.put('/settings/discount', allow('owner'), wrap((req, res) => {
   const p = Number(req.body?.max_discount_pct);
   if (!(p >= 0 && p <= 100)) return res.status(400).json({ error: 'Enter a percentage from 0 to 100' });

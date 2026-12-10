@@ -10,7 +10,7 @@ import CheckIn from './pages/CheckIn.jsx';
 import Job from './pages/Job.jsx';
 import { Jobs, Vehicles, Vehicle, Customers, Customer } from './pages/Lists.jsx';
 import Print from './pages/Print.jsx';
-import { DiscountLimit, WhatsAppLink } from './components/OwnerSettings.jsx';
+import { DiscountLimit, WhatsAppLink, TagContact } from './components/OwnerSettings.jsx';
 
 function SyncBadge() {
   const [s, set] = useState({ queued: 0, online: navigator.onLine });
@@ -211,6 +211,7 @@ function Staff() {
   return (<>
     <TwoFaPolicy />
     <DiscountLimit />
+    <TagContact />
     <WhatsAppLink />
     <form className="card" onSubmit={add}><h1>Staff</h1><Err e={err || error} />
       <div className="grid">
