@@ -30,6 +30,20 @@ r.post('/track', (req, res) => {
   });
 });
 
+// A tag's QR scanned by anyone: which job the item belongs to and how to reach the workshop.
+// No customer name or money; tag codes carry a random part and this route is rate-limited.
+r.get('/tag/:code', (req, res) => {
+  const t = db.prepare(`SELECT t.label, j.number, j.status, j.promised_at, v.kind, v.make, v.model, v.year, v.plate, v.device_type
+    FROM tags t JOIN jobs j ON j.id = t.job_id JOIN vehicles v ON v.id = j.vehicle_id WHERE t.code = ?`).get(String(req.params.code || '').trim().toUpperCase().slice(0, 60));
+  if (!t) return res.status(404).json({ error: 'This tag is not known. Please call the workshop.' });
+  const s = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value || null;
+  res.json({
+    tag: t.label, number: t.number, status: t.status, label: LABEL[t.status] || t.status, promised_at: t.promised_at,
+    vehicle: t.kind === 'device' ? (t.device_type || 'Device') : [t.make, t.model, t.year].filter(Boolean).join(' ') || 'Vehicle', plate: t.plate,
+    phone: s('tag_phone') || env('WORKSHOP_PHONE'), address: s('tag_address') || env('WORKSHOP_ADDRESS'),
+  });
+});
+
 // The customer's quote link (from the email): see the quote, approve or decline.
 const { approveSig } = require('./secure');
 const crypto = require('crypto');
