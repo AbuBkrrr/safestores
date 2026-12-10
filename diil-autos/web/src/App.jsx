@@ -172,6 +172,39 @@ export function Dashboard() {
 }
 
 /** Signed out: go to sign-in, then come back to a scanned tag's job. */
+// A tag's QR opened by someone who is not signed in: show the job it belongs to; staff can sign in for the full job.
+function PublicTag() {
+  const code = new URLSearchParams(useLocation().search).get('code');
+  const [t, setT] = useState(null); const [err, setErr] = useState(null);
+  useEffect(() => {
+    if (!code) return;
+    fetch(`/api/public/tag/${encodeURIComponent(code)}`).then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Could not look up this tag'); setT(d); })
+      .catch((e) => setErr(e.message || 'Could not look up this tag. Check the internet.'));
+  }, [code]);
+  if (!code) return <ToLogin />;
+  const signIn = () => { try { sessionStorage.setItem('after_login', `/scan?code=${encodeURIComponent(code)}`); } catch { /* storage blocked */ } window.location.assign('/login'); };
+  return (
+    <div style={{ minHeight: '100vh', background: '#f1f5f9', padding: 16 }}>
+      <div className="card" style={{ maxWidth: 480, margin: '24px auto' }}>
+        <h2 style={{ marginTop: 0, color: '#0b4fd6' }}>DiiL Autos</h2>
+        {err && <p style={{ color: '#b91c1c' }}>{err}</p>}
+        {!t && !err && <p>Looking up tag {code}…</p>}
+        {t && <>
+          <p style={{ fontSize: 22, fontWeight: 800, margin: '4px 0' }}>🏷 {t.tag}</p>
+          <p style={{ margin: '4px 0' }}>Job <b>{t.number}</b></p>
+          <p style={{ margin: '4px 0' }}>{t.vehicle}{t.plate ? ` · ${t.plate}` : ''}</p>
+          <p style={{ margin: '10px 0', padding: 10, borderRadius: 10, background: '#e0ecff', fontWeight: 700 }}>{t.label}</p>
+          {t.status !== 'released' && t.status !== 'cancelled' && <p className="muted">This item belongs to a vehicle being worked on at DiiL Autos. If you found it, please return it or call us.</p>}
+          {t.phone && <p style={{ margin: '4px 0' }}>📞 <a href={`tel:${t.phone.replace(/[^\d+]/g, '')}`}>{t.phone}</a></p>}
+          {t.address && <p style={{ margin: '4px 0' }}>📍 {t.address}</p>}
+          <p className="muted" style={{ fontSize: 13 }}>Tag {code}</p>
+        </>}
+        <button className="btn" style={{ width: '100%', marginTop: 12 }} onClick={signIn}>Staff: sign in to open the job</button>
+      </div>
+    </div>
+  );
+}
+
 function ToLogin() {
   const loc = useLocation();
   if (loc.pathname === '/scan' && loc.search) { try { sessionStorage.setItem('after_login', `/scan${loc.search}`); } catch { /* storage blocked */ } }
@@ -308,6 +341,7 @@ export default function App() {
   return (<Routes>
     <Route path="/login" element={<Login />} />
     <Route path="/print/:id/:what" element={authed ? <Print /> : <Navigate to="/login" />} />
+    {!authed && <Route path="/scan" element={<PublicTag />} />}
     <Route path="/print-sale/:id/:what" element={authed ? <PrintSale /> : <Navigate to="/login" />} />
     <Route path="*" element={authed ? <Shell><Routes>
       <Route path="/home" element={<Home />} />

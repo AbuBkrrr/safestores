@@ -59,6 +59,11 @@ test('a car goes through the workshop', async () => {
   assert.equal((await api.put('/api/settings/tags').set(R).send({ phone: '1' })).status, 403);
   await api.put('/api/settings/tags').set(O).send({ phone: '0803 555 0101', address: '12 Workshop Road' });
   assert.deepEqual((({ tag_phone, tag_address }) => ({ tag_phone, tag_address }))((await api.get('/api/settings').set(T)).body), { tag_phone: '0803 555 0101', tag_address: '12 Workshop Road' });
+  // Anyone scanning a tag sees which job it is and the shop's contact, but no customer or money.
+  const pub = (await api.get(`/api/public/tag/${full.tags[0].code}`)).body;
+  assert.equal(pub.tag, 'Car key'); assert.equal(pub.number, full.number); assert.equal(pub.phone, '0803 555 0101');
+  assert.ok(!('customer_name' in pub) && !('total' in pub));
+  assert.equal((await api.get('/api/public/tag/DA-000001-FFFFFF')).status, 404);
   // Reception approves for the customer, straight from diagnosis (customer agreed by phone); a technician can't.
   assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(T).send({ status: 'approved', approved_by: 'phone call' })).status, 403);
   assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(R).send({ status: 'approved', approved_by: 'phone call' })).status, 200);
