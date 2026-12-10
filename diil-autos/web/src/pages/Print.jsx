@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import LabelPrinterSetup from '../components/LabelPrinterSetup.jsx';
+import { TagContact } from '../components/OwnerSettings.jsx';
 import { labelCanvas, labelSettings, fitText, printLabels } from '../utils/labelPrinter.js';
 import { useParams, Link } from 'react-router-dom';
 import { get, post, me, money, when, vehicleName } from '../api.js';
@@ -44,7 +45,7 @@ export default function Print() {
   const { id, what } = useParams();
   const { data: j, error, reload } = useData(() => get(`/jobs/${id}`), [id]);
   const [pick, setPick] = useState({}); // tags left unticked are not printed
-  const { data: shop } = useData(() => (what === 'labels' ? get('/settings') : Promise.resolve({})), [what]);
+  const { data: shop, reload: reloadShop } = useData(() => (what === 'labels' ? get('/settings') : Promise.resolve({})), [what]);
   useEffect(() => { if (j && what !== 'labels' && !(me()?.role === 'cashier' && what !== 'receipt')) setTimeout(() => window.print(), 600); }, [j]); // eslint-disable-line react-hooks/exhaustive-deps
   if (me()?.role === 'cashier' && what !== 'receipt') return <p style={{ padding: 20 }}>The cashier prints receipts only. <Link to={`/jobs/${id}`}>Back to job</Link></p>;
   if (error) return <Err e={error} />;
@@ -55,6 +56,8 @@ export default function Print() {
   return (<div style={{ padding: 16, maxWidth: 800, margin: '0 auto', background: '#fff', minHeight: '100vh' }}>
     <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print{what === 'labels' ? ' on paper' : ''}</button><Link className="btn ghost" to={`/jobs/${j.id}`}>← Back to job</Link></div>
     {what === 'labels' && <BluetoothTags j={j} shop={shop || {}} pick={pick} setPick={setPick} reload={reload} />}
+    {what === 'labels' && me()?.role === 'owner' && <div className="noprint"><TagContact onSaved={reloadShop} /></div>}
+    {what === 'labels' && me()?.role !== 'owner' && shop && !shop.tag_phone && !shop.tag_address && <p className="small muted noprint">No shop phone or address on tags yet: the owner adds them on this page or Staff → Tag contact details.</p>}
     {what === 'labels' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{j.tags.filter((t) => pick[t.code] !== false).map((t) => <div key={t.code} style={{ border: '1.5px solid #000', borderRadius: 8, padding: 8, width: 240, display: 'flex', gap: 8, alignItems: 'center', pageBreakInside: 'avoid' }}>
       <QR text={tagLink(t.code)} size={90} /><div style={{ fontSize: 12 }}><b style={{ fontSize: 14 }}>DiiL Autos</b><br /><b>{t.label}</b><br />{j.number}<br />{vehicleName(j)} {j.plate}<br /><span style={{ fontSize: 10 }}>{t.code}</span>{shop?.tag_phone && <><br /><b>☎ {shop.tag_phone}</b></>}{shop?.tag_address && <><br /><span style={{ fontSize: 10 }}>{shop.tag_address}</span></>}</div></div>)}</div>}
     {what === 'slip' && <div>{head}
