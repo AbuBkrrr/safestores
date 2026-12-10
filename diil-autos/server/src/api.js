@@ -341,14 +341,16 @@ r.post('/jobs/:id/quote-ready', allow('owner', 'technician'), wrap((req, res) =>
 r.post('/jobs/:id/discount', allow('owner', 'receptionist'), wrap((req, res) => res.json(jobs.setDiscount(req.params.id, req.body?.pct, req.user.id))));
 // Shop settings everyone's screens need (no secrets).
 const setting = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value || '';
-r.get('/settings', (req, res) => res.json({ max_discount_pct: jobs.maxDiscount(), whatsapp_linked: require('./whatsapp').linked(), tag_phone: setting('tag_phone'), tag_address: setting('tag_address') }));
+r.get('/settings', (req, res) => res.json({ max_discount_pct: jobs.maxDiscount(), whatsapp_linked: require('./whatsapp').linked(), tag_phone: setting('tag_phone'), tag_address: setting('tag_address'), tag_show: require('./public').tagShow() }));
 // The shop's phone number and address printed on QR tags (owner).
 r.put('/settings/tags', allow('owner'), wrap((req, res) => {
   const phone = S(req.body?.phone, 40) || ''; const address = S(req.body?.address, 120) || '';
   const put = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   put.run('tag_phone', phone); put.run('tag_address', address);
-  audit(req.user.id, 'settings.tag_contact', 'settings', null, [phone, address].filter(Boolean).join(' · '));
-  res.json({ tag_phone: phone, tag_address: address });
+  const { TAG_FIELDS, tagShow } = require('./public');
+  if (Array.isArray(req.body?.show)) put.run('tag_show', TAG_FIELDS.filter((k) => req.body.show.includes(k)).join(',') || 'none');
+  audit(req.user.id, 'settings.tag_contact', 'settings', null, [phone, address, `scan shows: ${tagShow().join(', ') || 'nothing'}`].filter(Boolean).join(' · '));
+  res.json({ tag_phone: phone, tag_address: address, tag_show: tagShow() });
 }));
 r.put('/settings/discount', allow('owner'), wrap((req, res) => {
   const p = Number(req.body?.max_discount_pct);
