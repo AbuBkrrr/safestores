@@ -13,7 +13,8 @@ export default function CheckIn() {
   const [existingVehicles, setExistingVehicles] = useState([]);
   const [veh, setVeh] = useState({ id: uuid(), kind: 'car', make: '', model: '', year: '', color: '', vin: '', plate: '', device_type: '', serial_number: '' });
   const [job, setJob] = useState({ complaint: '', mileage: '', fuel_level: '', items_left: '', damage_notes: '', bay: '', promised_at: '' });
-  const [tags, setTags] = useState(['Car key']); const [photos, setPhotos] = useState([]); const [sig, setSig] = useState(null);
+  const [tags, setTags] = useState(['Car key']); const [tagText, setTagText] = useState('');
+  const addTag = () => { const t = tagText.trim().replace(/\s+/g, ' '); if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase()) && tags.length < 10) setTags([...tags, t]); setTagText(''); }; const [photos, setPhotos] = useState([]); const [sig, setSig] = useState(null);
   const [err, setErr] = useState(null); const [busy, setBusy] = useState(false); const [done, setDone] = useState(null);
   const [opt, setOpt] = useState({ send_to_store: true, send_email: true, wait_take: false });
   // Opened from a returning customer (reception's customer search): customer, and the car if chosen, filled in.
@@ -120,7 +121,12 @@ export default function CheckIn() {
     <div className="card">
       <h2>4. Tags to print</h2>
       <p className="small muted">Each tag gets a QR code. Stick it on the item so it always finds its way back to this job.</p>
-      <div className="row">{TAGS.map((t) => <label key={t} className="row" style={{ fontWeight: 500, margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={tags.includes(t)} onChange={(e) => setTags(e.target.checked ? [...tags, t] : tags.filter((x) => x !== t))} /> {t}</label>)}</div>
+      <div className="row">{[...TAGS, ...tags.filter((t) => !TAGS.includes(t))].map((t) => <label key={t} className="row" style={{ fontWeight: 500, margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={tags.includes(t)} onChange={(e) => setTags(e.target.checked ? [...tags, t] : tags.filter((x) => x !== t))} /> {t}</label>)}</div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <input value={tagText} maxLength={60} placeholder="Type another tag, e.g. Headlight, Radio, Phone charger" style={{ maxWidth: 360 }}
+          onChange={(e) => setTagText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }} />
+        <button type="button" className="btn sm ghost" disabled={!tagText.trim()} onClick={addTag}>+ Add tag</button>
+      </div>
       <h2 style={{ marginTop: 16 }}>5. Customer signature</h2>
       <p className="small muted">The customer agrees the details above are correct.</p>
       <SignaturePad onChange={setSig} />

@@ -55,6 +55,10 @@ test('a car goes through the workshop', async () => {
   assert.equal((await api.patch(`/api/items/${lines[0].id}`).set(R).send({ unit_price: 1 })).status, 403);
   await api.patch(`/api/items/${lines[0].id}`).set(O).send({ unit_price: 45000 });
   assert.equal((await api.patch(`/api/items/${lines[1].id}`).set(O).send({ unit_price: 25000 })).body.total, 95000);
+  // The owner puts the shop's phone and address on the QR tags; others can't change them.
+  assert.equal((await api.put('/api/settings/tags').set(R).send({ phone: '1' })).status, 403);
+  await api.put('/api/settings/tags').set(O).send({ phone: '0803 555 0101', address: '12 Workshop Road' });
+  assert.deepEqual((({ tag_phone, tag_address }) => ({ tag_phone, tag_address }))((await api.get('/api/settings').set(T)).body), { tag_phone: '0803 555 0101', tag_address: '12 Workshop Road' });
   // Reception approves for the customer, straight from diagnosis (customer agreed by phone); a technician can't.
   assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(T).send({ status: 'approved', approved_by: 'phone call' })).status, 403);
   assert.equal((await api.post(`/api/jobs/${jobId}/status`).set(R).send({ status: 'approved', approved_by: 'phone call' })).status, 200);
