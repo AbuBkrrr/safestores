@@ -9,7 +9,7 @@ name: DiiL Autos apps
 on:
   push:
     branches: [main]
-    paths: ['diil-autos/android-app/**', 'diil-autos/desktop/**', 'diil-autos/server/src/**', 'diil-autos/web/src/**', '.github/workflows/diil-apps.yml']
+    paths: ['diil-autos/cpanel/**', 'diil-autos/android-app/**', 'diil-autos/desktop/**', 'diil-autos/server/src/**', 'diil-autos/web/src/**', '.github/workflows/diil-apps.yml']
   workflow_dispatch:
 
 permissions:
@@ -57,8 +57,25 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: diil-android, path: diil-autos/android-app/out/*, retention-days: 14, if-no-files-found: error }
 
+  cpanel:
+    # The server + built web app as one zip for cPanel "Setup Node.js App" (see diil-autos/cpanel/README.md).
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: diil-autos } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'npm', cache-dependency-path: diil-autos/web/package-lock.json }
+      - name: Build the zip
+        run: |
+          mkdir -p pkg out
+          (cd web && npm ci && npx vite build --outDir ../pkg/public)
+          cp -r server/src pkg/src && cp server/package.json server/package-lock.json pkg/ && cp .env.example pkg/.env.example && cp cpanel/README.md pkg/README-cPanel.md
+          (cd pkg && zip -qr ../out/DiiL-Autos-cPanel.zip .)
+      - uses: actions/upload-artifact@v4
+        with: { name: diil-cpanel, path: diil-autos/out/*, retention-days: 14, if-no-files-found: error }
+
   release:
-    needs: [windows, android]
+    needs: [windows, android, cpanel]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -75,4 +92,5 @@ jobs:
             DiiL Autos apps (updated ${{ github.event.head_commit.timestamp || 'by hand' }}):
             - **Android:** `DiiL-Autos-Android.apk` (or diilautos.com.ng/download/android). Open it on the phone and allow installing from this source.
             - **Windows:** `DiiL-Autos-Windows.exe` (or diilautos.com.ng/download/windows). If Windows warns, click More info → Run anyway.
+            - **cPanel hosting:** `DiiL-Autos-cPanel.zip` (server + web app; see diil-autos/cpanel/README.md).
             - **iPhone / iPad:** open diilautos.com.ng in Safari → Share → Add to Home Screen.
