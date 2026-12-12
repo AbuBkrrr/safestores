@@ -85,6 +85,6 @@ async function emailOnly(j, jobId, what, extra, force) {
   }
 }
 
-const approveUrl = (jobId) => `${(process.env.PUBLIC_URL || 'https://diilautos.com.ng').replace(/\/$/, '')}/approve/${jobId}?s=${require('./secure').approveSig(jobId)}`;
+const approveUrl = (jobId) => `${(process.env.PUBLIC_URL || 'https://diilautos.com').replace(/\/$/, '')}/approve/${jobId}?s=${require('./secure').approveSig(jobId)}`;
 
 module.exports = { BILL_SQL, approveUrl, S, idOr, wrap, fail, event, touch, total, getJob, jobWithBill, PLACE_ROLE, PLACE_NAME, notify, emailCustomer };

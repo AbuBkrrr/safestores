@@ -9,8 +9,8 @@ input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;bor
 .msg{font-size:14px;margin-top:10px;color:#b91c1c} .muted{color:#64748b;font-size:13px}
 </style></head><body><div class="box" id="box">Opening DiiL Autos…</div>
 <script>
-// Where this phone works: online (diilautos.com.ng) or the shop server over the shop Wi-Fi.
-var ONLINE = 'https://diilautos.com.ng/home';
+// Where this phone works: online (diilautos.com) or the shop server over the shop Wi-Fi.
+var ONLINE = 'https://diilautos.com/home';
 var box = document.getElementById('box');
 var get = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
 var set = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -24,7 +24,7 @@ function choose(msg) {
   var shop = get('diil_shop') || '';
   box.innerHTML = '<h1>DiiL Autos</h1><div class="muted">How should this phone connect?</div>'
     + (msg ? '<div class="msg">' + msg + '</div>' : '')
-    + '<button class="opt" id="on"><b>🌐 Online</b><span>diilautos.com.ng · needs the internet</span></button>'
+    + '<button class="opt" id="on"><b>🌐 Online</b><span>diilautos.com · needs the internet</span></button>'
     + '<div class="opt" style="cursor:default"><b>🏠 Shop server (shop Wi-Fi)</b><span>Works with no internet. Address is on the shop computer: Backups → Shop network.</span>'
     + '<input id="addr" placeholder="192.168.1.20" value="' + shop.replace(/^https?:\/\//, '').replace(/:4443$/, '') + '"><button class="go" id="sh">Use the shop server</button></div>';
   document.getElementById('on').onclick = function () { set('diil_mode', 'online'); location.href = ONLINE; };

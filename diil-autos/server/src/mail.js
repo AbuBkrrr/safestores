@@ -19,7 +19,7 @@ function tx() {
   }
   return transport;
 }
-const FROM = () => process.env.MAIL_FROM || `DiiL Autos <${process.env.SMTP_USER || 'no-reply@diilautos.com.ng'}>`;
+const FROM = () => process.env.MAIL_FROM || `DiiL Autos <${process.env.SMTP_USER || 'no-reply@diilautos.com'}>`;
 
 async function send(to, subject, html, text) {
   if (!enabled()) throw Object.assign(new Error('Email is not set up on the server yet (RESEND_API_KEY or SMTP settings in .env)'), { status: 503 });
@@ -43,7 +43,7 @@ const wrap = (title, body) => `<!doctype html><html><body style="margin:0;backgr
 <div style="background:#0b4fd6;color:#fff;border-radius:12px 12px 0 0;padding:16px 20px;font-size:20px;font-weight:700">DiiL <span style="font-weight:800">Autos</span></div>
 <div style="background:#fff;border-radius:0 0 12px 12px;padding:20px">
 <h2 style="margin:0 0 12px;font-size:18px">${esc(title)}</h2>${body}</div>
-<p style="color:#64748b;font-size:12px;text-align:center;margin-top:12px">DiiL Autos · ${esc(process.env.PUBLIC_URL || 'diilautos.com.ng')}</p></div></body></html>`;
+<p style="color:#64748b;font-size:12px;text-align:center;margin-top:12px">DiiL Autos · ${esc(process.env.PUBLIC_URL || 'diilautos.com')}</p></div></body></html>`;
 
 function codeMail(code) {
   return { subject: `Your DiiL Autos code: ${code}`, html: wrap('Confirm your email', `<p>Your confirmation code is:</p>

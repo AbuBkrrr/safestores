@@ -5,7 +5,7 @@
   "server": {
     "androidScheme": "https",
     "allowNavigation": [
-      "diilautos.com.ng",
+      "diilautos.com",
       "10.*",
       "192.168.*",
       "172.16.*",

@@ -1,6 +1,6 @@
-# Moving DiiL Autos to cPanel hosting
+# Moving DiiL Autos to cPanel / DirectAdmin hosting
 
-DiiL Autos runs on cPanel as a **Node.js app**, using the "Setup Node.js App" icon. No Docker is needed.
+DiiL Autos runs on shared hosting (cPanel or DirectAdmin, e.g. Go54) as a **Node.js app**, using "Setup Node.js App" (DirectAdmin: Extra Features → Setup Node.js App). No Docker is needed.
 SAFE Stores stays on the VPS. Only DiiL Autos moves.
 
 **The host must offer:**
@@ -25,12 +25,12 @@ Ask the host what upload limit they set. The app takes ECU/key files of up to 20
 
 ## 2. Create the app in cPanel
 
-1. **Domains:** add `diilautos.com.ng` to the cPanel account, as the main domain or as an Addon Domain.
+1. **Domains:** `diilautos.com` must be on the hosting account (on Go54 it is the account's main domain).
 2. **Setup Node.js App → Create Application** with these settings:
    - Node.js version: **22** (or 20)
    - Application mode: **Production**
    - Application root: `diilautos`. This is a folder in your home directory, **not** inside public_html.
-   - Application URL: `diilautos.com.ng`
+   - Application URL: `diilautos.com` (leave the path empty)
    - Application startup file: `src/index.js`
 
    Then press **Create**.
@@ -39,7 +39,7 @@ Ask the host what upload limit they set. The app takes ECU/key files of up to 20
    2. Upload `DiiL-Autos-cPanel.zip` and **Extract** it there. You should then see `package.json`, `src` and `public`.
    3. Upload `diil-move-<date>.tar.gz` and **Extract** it in the same folder. This adds `data/` and `.env`. To see `.env`, turn on "Show hidden files" in File Manager settings.
 4. **Setup Node.js App:** press **Run NPM Install**, then **Restart**.
-5. Open `https://diilautos.com.ng/health`. It should show `{"ok":true}`. Until DNS moves, try it through the host's temporary URL or preview link.
+5. Open `https://diilautos.com/health`. It should show `{"ok":true}`. Until DNS moves, try it through the host's temporary URL or preview link.
 
 ## 3. Switch the domain over
 
@@ -51,10 +51,21 @@ Ask the host what upload limit they set. The app takes ECU/key files of up to 20
    ```
 
 3. Upload the new tar.gz, extract it over the old copy (it only replaces `data/` and `.env`), then **Restart** the app.
-4. At your domain registrar, point `diilautos.com.ng` and `www` at the cPanel host, either with its nameservers or with an A record to its IP.
-5. In cPanel → **SSL/TLS Status**, run AutoSSL for the domain once DNS has moved.
+4. At your domain registrar, point `diilautos.com` and `www` at the cPanel host, either with its nameservers or with an A record to its IP.
+5. Turn on free SSL (Let's Encrypt) for the domain: cPanel → **SSL/TLS Status** → AutoSSL, or DirectAdmin → **SSL Certificates** → free certificate.
 
 If anything goes wrong, start the VPS copy again with `docker compose start` and point DNS back.
+
+## The new address: diilautos.com
+
+The app now uses **diilautos.com** (diilautos.com.ng is dropped). The export script changes `PUBLIC_URL` and `MAIL_FROM` in `.env` for you. After the move:
+
+- **Phones:** install the new Android app from https://diilautos.com/download/android. The old app still points at .com.ng.
+- **Windows / shop server:** install the new `DiiL-Autos-Windows.exe`, or open Settings (Ctrl+Shift+S) and set Online server to `https://diilautos.com`.
+- **Everyone signs in again** once on the new address, and turns phone alerts on again.
+- **Email:** if you send through Resend, verify `diilautos.com` in Resend first. Otherwise use the hosting's own mailbox: set `SMTP_HOST=mail.diilautos.com`, `SMTP_PORT=587`, and `SMTP_USER` / `SMTP_PASS` from an email account made in the panel.
+- **WhatsApp:** in the Meta app, change the webhook URL to the `diilautos.com` address shown on the Staff page.
+- **Customer quote links** that were already sent with .com.ng will stop working. Send the quote again.
 
 ## Updating later
 

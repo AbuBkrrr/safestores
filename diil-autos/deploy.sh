@@ -3,7 +3,7 @@
 #   cd /opt/safestores && git pull && bash diil-autos/deploy.sh
 set -euo pipefail
 cd "$(dirname "$0")"
-DOMAIN=${DOMAIN:-diilautos.com.ng}
+DOMAIN=${DOMAIN:-diilautos.com}
 CADDY=${CADDY:-$(docker ps --format '{{.Names}} {{.Image}} {{.Ports}}' | awk '$2 ~ /^caddy/ && /:443->/ {print $1; exit}')}
 
 echo "== 1. Settings"

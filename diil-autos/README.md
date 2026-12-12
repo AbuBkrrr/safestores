@@ -21,7 +21,7 @@ it keeps working without internet.
 ```bash
 cd /opt/safestores && git pull && bash diil-autos/deploy.sh
 ```
-Then add DNS **A records** for `diilautos.com.ng` and `www` pointing at the server, open https://diilautos.com.ng and create the owner account.
+Then add DNS **A records** for `diilautos.com` and `www` pointing at the server, open https://diilautos.com and create the owner account.
 
 `diil-autos/.env` holds `DIIL_SECRET_KEY`. **Keep a copy of it somewhere safe**: without it the stored key PINs cannot be decrypted, even from a backup.
 

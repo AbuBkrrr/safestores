@@ -137,7 +137,7 @@ function Login() {
   return (<div className="center"><form className="card" onSubmit={submit}>
     <p className="brand-big">DiiL Autos</p>
     <p className="muted">{setup ? 'First time: create the owner account.' : 'Workshop sign in'}</p>
-    {syncing && <div className="warn">This shop server is copying everything from diilautos.com.ng for the first time. Keep the internet on for a minute, then sign in with your usual phone number and password.</div>}
+    {syncing && <div className="warn">This shop server is copying everything from diilautos.com for the first time. Keep the internet on for a minute, then sign in with your usual phone number and password.</div>}
     <Err e={err} />
     {setup && <Field label="Your name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>}
     <Field label="Phone number"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" required /></Field>
@@ -294,12 +294,12 @@ function ShopNetwork() {
   const now = async () => { setBusy(true); try { await post('/shop-status/sync-now', {}); } catch { /* shown below */ } setBusy(false); reload(); };
   return (<div className="card"><h1>📡 Shop network</h1>
     {s.role === 'shop' ? <>
-      <p>This computer is the <b>shop server</b>: phones and computers on the shop Wi-Fi work through it even when the internet is down, and it keeps diilautos.com.ng up to date whenever the internet is on.</p>
+      <p>This computer is the <b>shop server</b>: phones and computers on the shop Wi-Fi work through it even when the internet is down, and it keeps diilautos.com up to date whenever the internet is on.</p>
       <h3>Connect phones and computers</h3>
       <p className="small muted">On the shop Wi-Fi, open this address (or scan it), or type it in the DiiL app's “Shop server” choice. The first time, the browser warns about the certificate: choose <b>Advanced → Proceed</b>. It is this shop computer's own certificate.</p>
       <div className="row" style={{ gap: 18, alignItems: 'flex-start' }}>{s.lan.map((u) => <div key={u} style={{ textAlign: 'center' }}><QR text={`${u}/home`} size={150} /><div><code style={{ fontSize: 15 }}>{u}</code></div></div>)}
         {!s.lan.length && <p className="warn">This computer is not on a network.</p>}</div>
-      <h3>Sync with diilautos.com.ng</h3>
+      <h3>Sync with diilautos.com</h3>
       <p>{s.last_error ? <span style={{ color: 'var(--red)' }}>⚠ Not synced: {s.last_error}. It keeps trying; work carries on here meanwhile.</span> : <>✔ Last synced <b>{when(s.last_ok)}</b>.</>}
         {' '}{s.pending ? `${s.pending} change(s) waiting to go up.` : 'Nothing waiting.'}</p>
       <button className="btn" disabled={busy} onClick={now}>{busy ? 'Syncing…' : '⟳ Sync now'}</button>

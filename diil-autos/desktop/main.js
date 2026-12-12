@@ -1,14 +1,14 @@
 // DiiL Autos for Windows. Three ways to run:
-//  • Online: opens diilautos.com.ng in its own window.
+//  • Online: opens diilautos.com in its own window.
 //  • Shop server: this computer runs DiiL for the whole shop over the Wi-Fi /
-//    network, with no internet needed, and syncs with diilautos.com.ng whenever
+//    network, with no internet needed, and syncs with diilautos.com whenever
 //    the internet is up. Keep this computer on and the app open (it sits in the tray).
 //  • Join the shop server: another computer in the shop uses the shop server.
 const { app, BrowserWindow, shell, session, ipcMain, Tray, Menu, nativeImage, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const CLOUD = process.env.DIIL_URL || 'https://diilautos.com.ng';
+const CLOUD = process.env.DIIL_URL || 'https://diilautos.com';
 const cfgFile = () => path.join(app.getPath('userData'), 'diil.json');
 const readCfg = () => { try { return JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { return null; } };
 const saveCfg = (c) => fs.writeFileSync(cfgFile(), JSON.stringify(c, null, 2));
@@ -23,7 +23,7 @@ function startShopServer(c) {
     NODE_ENV: 'production', DATA_DIR: dataDir, PORT: '4100', HOST: '0.0.0.0', LAN_HTTPS_PORT: '4443',
     WEB_DIR: path.join(__dirname, 'server', 'public'), BACKUP_DIR: path.join(dataDir, 'backups'),
     DIIL_SECRET_KEY: c.secret, SYNC_UPSTREAM: c.upstream || CLOUD, SYNC_KEY: c.syncKey, PUBLIC_URL: c.upstream || CLOUD,
-    ...(c.resendKey ? { RESEND_API_KEY: c.resendKey, MAIL_FROM: c.mailFrom || 'DiiL Autos <no-reply@diilautos.com.ng>' } : {}),
+    ...(c.resendKey ? { RESEND_API_KEY: c.resendKey, MAIL_FROM: c.mailFrom || 'DiiL Autos <no-reply@diilautos.com>' } : {}),
   });
   require('./server/src/index.js');
 }

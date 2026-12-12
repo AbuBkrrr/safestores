@@ -16,7 +16,7 @@ if (!keys.publicKey || !keys.privateKey) {
   const put = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
   put.run('vapid_public', keys.publicKey); put.run('vapid_private', keys.privateKey);
 }
-webpush.setVapidDetails(process.env.PUBLIC_URL || 'https://diilautos.com.ng', keys.publicKey, keys.privateKey);
+webpush.setVapidDetails(process.env.PUBLIC_URL || 'https://diilautos.com', keys.publicKey, keys.privateKey);
 
 const sent = []; // PUSH_TRANSPORT=memory (tests)
 const memory = process.env.PUSH_TRANSPORT === 'memory';
