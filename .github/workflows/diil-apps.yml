@@ -1,7 +1,7 @@
 name: DiiL Autos apps
 
 # Builds the DiiL Autos Android app (APK) and Windows installer and puts them on
-# the "diil-autos-apps" release, with fixed file names. diilautos.com.ng/download/android
+# the "diil-autos-apps" release, with fixed file names. diilautos.com/download/android
 # and /download/windows always point there. This release is never marked "latest",
 # so SAFE Stores' own download links are not affected.
 # Runs when something under diil-autos/android-app or diil-autos/desktop changes on main, or by hand.
@@ -90,7 +90,7 @@ jobs:
           files: dist/*
           body: |
             DiiL Autos apps (updated ${{ github.event.head_commit.timestamp || 'by hand' }}):
-            - **Android:** `DiiL-Autos-Android.apk` (or diilautos.com.ng/download/android). Open it on the phone and allow installing from this source.
-            - **Windows:** `DiiL-Autos-Windows.exe` (or diilautos.com.ng/download/windows). If Windows warns, click More info → Run anyway.
+            - **Android:** `DiiL-Autos-Android.apk` (or diilautos.com/download/android). Open it on the phone and allow installing from this source.
+            - **Windows:** `DiiL-Autos-Windows.exe` (or diilautos.com/download/windows). If Windows warns, click More info → Run anyway.
             - **cPanel hosting:** `DiiL-Autos-cPanel.zip` (server + web app; see diil-autos/cpanel/README.md).
-            - **iPhone / iPad:** open diilautos.com.ng in Safari → Share → Add to Home Screen.
+            - **iPhone / iPad:** open diilautos.com in Safari → Share → Add to Home Screen.

@@ -24,11 +24,11 @@ const userView = (u) => ({ id: u.id, name: u.name, role: u.role, email: u.email 
 const emailRequired = () => mail.enabled() && process.env.REQUIRE_STAFF_EMAIL !== '0';
 
 // ---------------------------------------------------------------- setup / login
-// A new shop server gets its staff from diilautos.com.ng on the first sync: no separate owner set-up there.
+// A new shop server gets its staff from diilautos.com on the first sync: no separate owner set-up there.
 const firstSyncPending = () => !!process.env.SYNC_UPSTREAM && !db.prepare("SELECT 1 FROM settings WHERE key = 'sync_pulled'").get();
 r.get('/setup', (req, res) => res.json({ needsSetup: !firstSyncPending() && !db.prepare('SELECT 1 FROM users LIMIT 1').get(), syncing: firstSyncPending(), email: mail.enabled() }));
 r.post('/setup', wrap((req, res) => {
-  if (firstSyncPending()) return res.status(409).json({ error: 'This shop server is still copying the staff from diilautos.com.ng. Check the internet, then sign in with your usual details.' });
+  if (firstSyncPending()) return res.status(409).json({ error: 'This shop server is still copying the staff from diilautos.com. Check the internet, then sign in with your usual details.' });
   if (db.prepare('SELECT 1 FROM users LIMIT 1').get()) return res.status(409).json({ error: 'Already set up' });
   const { name, phone, password } = req.body || {};
   if (!S(name) || !S(phone) || String(password || '').length < 8) return res.status(400).json({ error: 'Name, phone and a password of at least 8 characters are needed' });

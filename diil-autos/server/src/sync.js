@@ -1,6 +1,6 @@
 // Shop ⇄ cloud sync. A shop server (the DiiL Windows app on the shop computer)
 // works on its own over the shop's Wi-Fi with no internet; whenever the internet
-// is up it swaps every change with the cloud server (diilautos.com.ng):
+// is up it swaps every change with the cloud server (diilautos.com):
 //   push: the shop's changes go up;  pull: changes made online come down.
 // Every change to a synced table is logged by a trigger. A change received from
 // the other side is applied with the log muted, so it is never sent back.

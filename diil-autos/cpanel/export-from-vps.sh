@@ -15,7 +15,7 @@ mkdir -p "$TMP/data"
 mv data/diil-move.db "$TMP/data/diil.db"
 [ -d data/files ] && cp -a data/files "$TMP/data/files"
 for f in data/*.json; do [ -f "$f" ] && cp "$f" "$TMP/data/"; done
-grep -v -e "^BACKUP_DIR=" -e "^BACKUP_HOST_DIR=" .env > "$TMP/.env"  # backups go to data/backups on the new host
+grep -v -e "^BACKUP_DIR=" -e "^BACKUP_HOST_DIR=" .env | sed 's/diilautos\.com\.ng/diilautos.com/g' > "$TMP/.env"  # backups go to data/backups; new address diilautos.com
 tar -czf "$OUT" -C "$TMP" .
 rm -rf "$TMP"
 chmod 600 "$OUT"
