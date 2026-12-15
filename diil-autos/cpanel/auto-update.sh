@@ -32,7 +32,7 @@ NEW=$(curl -fsSL --max-time 30 "$REL/DiiL-Autos-cPanel.version" 2>/dev/null | tr
 [ -n "$NEW" ] || { [ "${1:-}" = "--now" ] && echo "Could not reach GitHub."; exit 0; }
 OLD=$(cat "$APP/.version" 2>/dev/null)
 if [ "$NEW" = "$OLD" ]; then [ "${1:-}" = "--now" ] && echo "Already up to date (${NEW:0:7})."; exit 0; fi
-[ "$NEW" = "$(cat "$WORK/failed" 2>/dev/null)" ] && exit 0   # this version already failed once; wait for the next one
+[ "${1:-}" != "--now" ] && [ "$NEW" = "$(cat "$WORK/failed" 2>/dev/null)" ] && exit 0   # this version already failed once; wait for the next one
 log "updating ${OLD:0:7} -> ${NEW:0:7}"
 
 rm -rf "$WORK/new" "$WORK/prev" && mkdir -p "$WORK/new" "$WORK/prev"
@@ -41,14 +41,23 @@ curl -fsSL --max-time 300 -o "$WORK/app.zip" "$REL/DiiL-Autos-cPanel.zip" || { l
 [ -f "$WORK/new/src/index.js" ] && [ -f "$WORK/new/public/index.html" ] || { log "zip looks wrong, skipped"; exit 1; }
 
 restart() {
-  cloudlinux-selector restart --json --interpreter nodejs --app-root "$APP_REL" >/dev/null 2>&1
+  cloudlinux-selector restart --json --interpreter nodejs --app-root "$APP_REL" >> "$LOG" 2>&1
   mkdir -p "$APP/tmp" && touch "$APP/tmp/restart.txt"
 }
-healthy() { for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 5; curl -fsS --max-time 10 "$URL" 2>/dev/null | grep -q '"ok":true' && return 0; done; return 1; }
+HOST=$(echo "$URL" | sed -E 's#^https?://([^/:]+).*#\1#')
+healthy() {  # up to 2 minutes; also asks this server directly, in case it can't reach its own domain from inside
+  local out
+  for _ in $(seq 24); do
+    sleep 5
+    out=$(curl -sS --max-time 10 "$URL" 2>&1) && echo "$out" | grep -q '"ok":true' && return 0
+    curl -ksS --max-time 10 --resolve "$HOST:443:127.0.0.1" "$URL" 2>/dev/null | grep -q '"ok":true' && return 0
+  done
+  log "health check failed: $(echo "$out" | head -c 300 | tr '\n' ' ')"; return 1
+}
 npm_install() {
   local venv; venv=$(ls -d "$HOME/nodevenv/$APP_REL"/*/bin/activate 2>/dev/null | tail -1)
   [ -n "$venv" ] || return 0
-  ( . "$venv" && cd "$APP" && npm install --omit=dev --no-audit --no-fund >> "$LOG" 2>&1 )
+  ( set +u; . "$venv" && cd "$APP" && npm install --omit=dev --no-audit --no-fund >> "$LOG" 2>&1 ) || log "npm install failed (see above)"
 }
 
 # keep the current version so it can be put back
