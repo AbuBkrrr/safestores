@@ -5,6 +5,7 @@ a { color: var(--blue); }
 h1 { font-size: 22px; margin: 0 0 12px; } h2 { font-size: 17px; margin: 0 0 10px; } h3 { font-size: 15px; margin: 14px 0 8px; }
 .logo { font-weight: 900; letter-spacing: -0.5px; color: #fff; font-size: 20px; text-decoration: none; white-space: nowrap; }
 .logo b { color: #bcd3ff; font-weight: 800; }
+.logo img { display: block; height: 34px; width: auto; background: #fff; border-radius: 8px; padding: 3px 7px; }
 .top { position: sticky; top: 0; z-index: 10; background: var(--blue); color: #fff; padding: 10px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: max(10px, env(safe-area-inset-top)); }
 .top nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
 .top nav a { color: #dbe7ff; text-decoration: none; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: 14px; }
@@ -51,7 +52,7 @@ a.stat:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(11, 79, 
 .photos img { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .center { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; background: linear-gradient(160deg, var(--blue), var(--blue-dark)); }
 .center .card { width: 100%; max-width: 400px; }
-.brand-big { font-size: 34px; font-weight: 900; color: var(--blue); letter-spacing: -1px; margin: 0 0 4px; }
+.brand-big { display: block; height: 64px; width: auto; margin: 0 0 8px; }
 @media (max-width: 640px) { main { padding: 10px; } .card { padding: 12px; } .top nav { order: 3; width: 100%; } .top nav a { padding: 5px 8px; font-size: 13px; } }
 @media print { .top, .noprint { display: none !important; } body, main { background: #fff; padding: 0; } .card { border: 0; } }
 

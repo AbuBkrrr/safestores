@@ -87,7 +87,7 @@ function EmailGate() {
     try { const user = await post('/me/email', { email_token: emailToken }); setSession(token(), { ...u, ...user, email_required: true }); nav('/home'); window.location.reload(); } catch (x) { setErr(x); }
   };
   return (<div className="center"><div className="card" style={{ maxWidth: 460 }}>
-    <p className="brand-big">DiiL Autos</p>
+    <img className="brand-big" src="/logo.png" alt="DiiL Autos" />
     <h2>Confirm your email</h2>
     <p className="muted">Hello {u?.name}. Every staff account needs a confirmed email address for job notifications and account recovery. We will send you a 6-digit code.</p>
     <Err e={err} />
@@ -101,7 +101,7 @@ function Shell({ children }) {
   const links = NAV[u?.role] || NAV.receptionist;
   return (<>
     <header className="top">
-      <Link to="/home" className="logo">DiiL <b>Autos</b></Link>
+      <Link to="/home" className="logo"><img src="/logo.png" alt="DiiL Autos" /></Link>
       <nav>{links.map(([to, t]) => <NavLink key={to} to={to} end>{t}</NavLink>)}</nav>
       <div className="who"><SyncBadge /><Bell /><Link to="/security" style={{ color: 'inherit' }} title="Your account security">{u?.twofa_enabled ? '🔒' : '🔓'} {u?.name} · {ROLE_NAME[u?.role] || u?.role}</Link>
         <button className="btn sm ghost" onClick={() => { setSession(null); nav('/login'); }}>Sign out</button></div>
@@ -127,7 +127,7 @@ function Login() {
     } catch (x) { setErr(x); if (step2 && x.status === 401 && /again/.test(x.message)) setStep2(null); }
   };
   if (step2) return (<div className="center"><form className="card" onSubmit={submit}>
-    <p className="brand-big">DiiL Autos</p>
+    <img className="brand-big" src="/logo.png" alt="DiiL Autos" />
     <p className="muted">Two-step sign-in: type the 6-digit code from your authenticator app, or one of your backup codes.</p>
     <Err e={err} />
     <Field label="Code"><input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus required style={{ fontSize: 22, letterSpacing: 4 }} /></Field>
@@ -135,7 +135,7 @@ function Login() {
     <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setStep2(null)}>← Back</button>
   </form></div>);
   return (<div className="center"><form className="card" onSubmit={submit}>
-    <p className="brand-big">DiiL Autos</p>
+    <img className="brand-big" src="/logo.png" alt="DiiL Autos" />
     <p className="muted">{setup ? 'First time: create the owner account.' : 'Workshop sign in'}</p>
     {syncing && <div className="warn">This shop server is copying everything from diilautos.com for the first time. Keep the internet on for a minute, then sign in with your usual phone number and password.</div>}
     <Err e={err} />
