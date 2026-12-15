@@ -9,7 +9,7 @@ name: DiiL Autos apps
 on:
   push:
     branches: [main]
-    paths: ['diil-autos/cpanel/**', 'diil-autos/android-app/**', 'diil-autos/desktop/**', 'diil-autos/server/src/**', 'diil-autos/web/src/**', '.github/workflows/diil-apps.yml']
+    paths: ['diil-autos/cpanel/**', 'diil-autos/android-app/**', 'diil-autos/desktop/**', 'diil-autos/server/src/**', 'diil-autos/server/package*.json', 'diil-autos/web/src/**', 'diil-autos/web/public/**', 'diil-autos/web/index.html', '.github/workflows/diil-apps.yml']
   workflow_dispatch:
 
 permissions:
@@ -69,10 +69,14 @@ jobs:
         run: |
           mkdir -p pkg out
           (cd web && npm ci && npx vite build --outDir ../pkg/public)
-          cp -r server/src pkg/src && cp server/package.json server/package-lock.json pkg/ && cp .env.example pkg/.env.example && cp cpanel/README.md pkg/README-cPanel.md
+          cp -r server/src pkg/src && cp server/package.json server/package-lock.json pkg/ && cp .env.example pkg/.env.example && cp cpanel/README.md pkg/README-cPanel.md && cp cpanel/auto-update.sh pkg/
           (cd pkg && zip -qr ../out/DiiL-Autos-cPanel.zip .)
-      - uses: actions/upload-artifact@v4
-        with: { name: diil-cpanel, path: diil-autos/out/*, retention-days: 14, if-no-files-found: error }
+          echo "${{ github.sha }}" > out/DiiL-Autos-cPanel.version
+      # Published straight away (not after the slower Windows/Android builds): the website's
+      # auto-update (cpanel/auto-update.sh, cron every 5 min) picks it up from here.
+      - name: Publish for the website's auto-update
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release upload diil-autos-apps out/DiiL-Autos-cPanel.zip out/DiiL-Autos-cPanel.version --clobber --repo ${{ github.repository }}
 
   release:
     needs: [windows, android, cpanel]
