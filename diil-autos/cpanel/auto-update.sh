@@ -40,9 +40,11 @@ curl -fsSL --max-time 300 -o "$WORK/app.zip" "$REL/DiiL-Autos-cPanel.zip" || { l
 ( cd "$WORK/new" && { unzip -qo ../app.zip 2>/dev/null || python3 -m zipfile -e ../app.zip . ; } ) || { log "unzip failed"; exit 1; }
 [ -f "$WORK/new/src/index.js" ] && [ -f "$WORK/new/public/index.html" ] || { log "zip looks wrong, skipped"; exit 1; }
 
-restart() {
-  cloudlinux-selector restart --json --interpreter nodejs --app-root "$APP_REL" >> "$LOG" 2>&1
+restart() {  # Passenger restarts the app on its next request when tmp/restart.txt changes (no panel lock needed)
   mkdir -p "$APP/tmp" && touch "$APP/tmp/restart.txt"
+}
+hard_restart() {  # only if the soft restart didn't work; timeout so a stuck panel lock can't hang cron
+  timeout 90 cloudlinux-selector restart --json --interpreter nodejs --app-root "$APP_REL" >> "$LOG" 2>&1
 }
 HOST=$(echo "$URL" | sed -E 's#^https?://([^/:]+).*#\1#')
 healthy() {  # up to 2 minutes; also asks this server directly, in case it can't reach its own domain from inside
@@ -72,14 +74,14 @@ swap_in "$WORK/new"
 echo "$NEW" > "$APP/.version"
 [ "$LOCK_CHANGED" = 1 ] && npm_install
 restart
-if healthy; then
+if healthy || { hard_restart; healthy; }; then
   log "ok, now on ${NEW:0:7}"; [ "${1:-}" = "--now" ] && echo "Updated to ${NEW:0:7}."
 else
   echo "$NEW" > "$WORK/failed"
   log "new version did not start; putting ${OLD:0:7} back"
   swap_in "$WORK/prev"; [ -n "$OLD" ] || rm -f "$APP/.version"
   [ "$LOCK_CHANGED" = 1 ] && npm_install
-  restart
+  restart; healthy || hard_restart
   [ "${1:-}" = "--now" ] && echo "New version failed to start, kept the old one. See $LOG"
   exit 1
 fi
