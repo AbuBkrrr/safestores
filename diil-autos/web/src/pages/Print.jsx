@@ -6,22 +6,39 @@ import { labelCanvas, labelSettings, fitText, printLabels } from '../utils/label
 import { useParams, Link } from 'react-router-dom';
 import { get, post, me, money, when, vehicleName } from '../api.js';
 import { QR, Err, useData } from '../components/ui.jsx';
+import { ShopHead, Receipt } from '../components/Receipt.jsx';
 
 /** What a tag's QR holds: a link that opens the job (any phone camera), which the app's scanner also reads. */
 export const tagLink = (code) => `${window.location.origin}/scan?code=${encodeURIComponent(code)}`;
 
-/** One QR tag for a Bluetooth label printer: QR on the left, shop / tag / job / car on the right. */
+/** Splits text into at most `max` lines that fit `maxW` (the last one is shrunk / cut by fitText). */
+function wrap(g, text, maxW, px, bold, max) {
+  g.font = `${bold ? '700 ' : ''}${px}px Arial, Helvetica, sans-serif`;
+  const rows = []; let cur = '';
+  for (const word of String(text).split(/\s+/)) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (cur && g.measureText(next).width > maxW && rows.length < max - 1) { rows.push(cur); cur = word; } else cur = next;
+  }
+  if (cur) rows.push(cur);
+  return rows;
+}
+
+/** One QR tag for a Bluetooth label printer: QR on the left; shop, address, phone, tag, job and code on the right. */
 async function drawTag(t, j, shop = {}, st = labelSettings()) {
   const c = labelCanvas(st); const g = c.getContext('2d');
-  const m = 10; const q = Math.min(c.height - 2 * m, Math.round(c.width * 0.45));
+  const m = 10; const q = Math.min(c.height - 2 * m, Math.round(c.width * 0.4));
   const qr = document.createElement('canvas');
   await QRCode.toCanvas(qr, tagLink(t.code), { margin: 0, width: q, errorCorrectionLevel: 'M' });
   g.imageSmoothingEnabled = false; g.drawImage(qr, m, (c.height - q) / 2, q, q);
-  const x = m + q + 12; const W = c.width - x - m; const H = c.height;
-  const lines = [['DiiL Autos', 0.12, true], [t.label, 0.15, true], [j.number, 0.13, true], [`${vehicleName(j)} ${j.plate || ''}`.trim(), 0.11, true], [t.code, 0.09, true], [shop.tag_phone && `Tel: ${shop.tag_phone}`, 0.1, true], [shop.tag_address, 0.08, false]];
-  const total = lines.reduce((a, [text, k]) => a + (text ? Math.round(H * k * 1.15) : 0), 0);
+  const x = m + q + 10; const W = c.width - x - m; const H = c.height;
+  // DiiL Autos, address, phone, then the tag's name and the tag code (job number + its own part).
+  // DiiL Autos, address and phone (smaller, centred), then the tag's name and the tag code (job number + its own part).
+  const lines = [['DiiL Autos', 0.12, true, 1], [shop.tag_address, 0.066, false, 3, 'center'], [shop.tag_phone && `Tel: ${shop.tag_phone}`, 0.075, true, 1, 'center'],
+    [t.label, 0.1, true, 2], [t.code, 0.085, true, 1]]; // the code already starts with the job number
+  const sized = lines.filter(([text]) => text).map(([text, k, bold, max, align = 'left']) => { const px = Math.max(16, Math.round(H * k)); return { rows: wrap(g, text, W, px, bold, max), px, bold, align }; });
+  const total = sized.reduce((n, l) => n + l.rows.length * Math.round(l.px * 1.15), 0);
   let y = Math.max(m, (H - total) / 2);
-  for (const [text, k, bold] of lines) if (text) y += fitText(g, text, x, y, W, Math.round(H * k), { bold, min: 17 }); // thermal heads lose thin, tiny text
+  for (const l of sized) for (const r of l.rows) y += fitText(g, r, l.align === 'center' ? x + W / 2 : x, y, W, l.px, { bold: l.bold, min: 16, align: l.align }); // thermal heads lose thin, tiny text
   return c;
 }
 
@@ -45,21 +62,19 @@ export default function Print() {
   const { id, what } = useParams();
   const { data: j, error, reload } = useData(() => get(`/jobs/${id}`), [id]);
   const [pick, setPick] = useState({}); // tags left unticked are not printed
-  const { data: shop, reload: reloadShop } = useData(() => (what === 'labels' ? get('/settings') : Promise.resolve({})), [what]);
-  useEffect(() => { if (j && what !== 'labels' && !(me()?.role === 'cashier' && what !== 'receipt')) setTimeout(() => window.print(), 600); }, [j]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: shop, reload: reloadShop } = useData(() => get('/settings').catch(() => ({})), []);
+  useEffect(() => { if (j && shop && what !== 'labels' && !(me()?.role === 'cashier' && what !== 'receipt')) setTimeout(() => window.print(), 600); }, [j, shop]); // eslint-disable-line react-hooks/exhaustive-deps
   if (me()?.role === 'cashier' && what !== 'receipt') return <p style={{ padding: 20 }}>The cashier prints receipts only. <Link to={`/jobs/${id}`}>Back to job</Link></p>;
   if (error) return <Err e={error} />;
   if (!j) return <p>Loading…</p>;
-  const head = <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '3px solid #0b4fd6', paddingBottom: 8, marginBottom: 12 }}>
-    <div><div style={{ fontSize: 26, fontWeight: 900, color: '#0b4fd6' }}>DiiL Autos</div><div style={{ fontSize: 12 }}>Auto electrical repairs & installations</div></div>
-    <div style={{ textAlign: 'right' }}><b style={{ fontSize: 18 }}>{j.number}</b><div style={{ fontSize: 12 }}>{when(j.created_at)}</div></div></div>;
+  const head = <ShopHead shop={shop || {}} number={j.number} date={j.created_at} wide />;
   return (<div style={{ padding: 16, maxWidth: 800, margin: '0 auto', background: '#fff', minHeight: '100vh' }}>
     <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print{what === 'labels' ? ' on paper' : ''}</button><Link className="btn ghost" to={`/jobs/${j.id}`}>← Back to job</Link></div>
     {what === 'labels' && <BluetoothTags j={j} shop={shop || {}} pick={pick} setPick={setPick} reload={reload} />}
     {what === 'labels' && me()?.role === 'owner' && <div className="noprint"><TagContact onSaved={reloadShop} /></div>}
     {what === 'labels' && me()?.role !== 'owner' && shop && !shop.tag_phone && !shop.tag_address && <p className="small muted noprint">No shop phone or address on tags yet: the owner adds them on this page or Staff → Tag contact details.</p>}
     {what === 'labels' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{j.tags.filter((t) => pick[t.code] !== false).map((t) => <div key={t.code} style={{ border: '1.5px solid #000', borderRadius: 8, padding: 8, width: 240, display: 'flex', gap: 8, alignItems: 'center', pageBreakInside: 'avoid' }}>
-      <QR text={tagLink(t.code)} size={90} /><div style={{ fontSize: 12 }}><b style={{ fontSize: 14 }}>DiiL Autos</b><br /><b>{t.label}</b><br />{j.number}<br />{vehicleName(j)} {j.plate}<br /><span style={{ fontSize: 10 }}>{t.code}</span>{shop?.tag_phone && <><br /><b>☎ {shop.tag_phone}</b></>}{shop?.tag_address && <><br /><span style={{ fontSize: 10 }}>{shop.tag_address}</span></>}</div></div>)}</div>}
+      <QR text={tagLink(t.code)} size={90} /><div style={{ fontSize: 11, lineHeight: 1.3, minWidth: 0 }}><b style={{ fontSize: 14 }}>DiiL Autos</b>{(shop?.tag_address || shop?.tag_phone) && <div style={{ textAlign: 'center', lineHeight: 1.25, margin: '1px 0' }}>{shop.tag_address && <div style={{ fontSize: 9 }}>{shop.tag_address}</div>}{shop.tag_phone && <div style={{ fontSize: 10, fontWeight: 700 }}>Tel: {shop.tag_phone}</div>}</div>}<b style={{ fontSize: 12, wordBreak: 'break-word' }}>{t.label}</b><br /><b style={{ fontSize: 11 }}>{t.code}</b></div></div>)}</div>}
     {what === 'slip' && <div>{head}
       <h2>Vehicle check-in slip</h2>
       <p><b>Customer:</b> {j.customer_name} · {j.customer_phone}<br /><b>{j.kind === 'device' ? 'Device' : 'Vehicle'}:</b> {vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}<br />
@@ -68,17 +83,8 @@ export default function Print() {
       <div style={{ display: 'flex', gap: 16, alignItems: 'center', border: '2px dashed #0b4fd6', padding: 12, borderRadius: 8 }}><QR text={j.number} size={100} />
         <div><div>Release code</div><div style={{ fontSize: 34, fontWeight: 900, letterSpacing: 6 }}>{j.release_code || '••••••'}</div><div style={{ fontSize: 12 }}>Bring this slip to collect your {j.kind === 'device' ? 'device' : 'car'}. Keep the code private.</div></div></div>
       {j.signature && <p>Customer signature:<br /><img src={j.signature} alt="signature" style={{ height: 70 }} /></p>}</div>}
-    {what === 'receipt' && <div style={{ maxWidth: 380, margin: '0 auto' }}>{head}
-      <h2 style={{ textAlign: 'center' }}>Payment receipt</h2>
-      <p>{j.customer_name} · {j.customer_phone}<br />{vehicleName(j)} {j.plate}</p>
-      <table><tbody>
-        {j.payments.map((p) => <tr key={p.id}><td><b>{p.receipt_no}</b><br />{when(p.created_at)}<br /><span style={{ fontSize: 12 }}>{p.method}{p.reference ? ` · ${p.reference}` : ''} · {p.user_name}</span></td><td style={{ textAlign: 'right' }}><b>{money(p.amount)}</b></td></tr>)}
-        <tr><td>Bill total</td><td style={{ textAlign: 'right' }}>{money(j.total)}</td></tr>
-        <tr><td>Paid</td><td style={{ textAlign: 'right' }}>{money(j.paid)}</td></tr>
-        <tr><td><b>Balance</b></td><td style={{ textAlign: 'right' }}><b>{money(j.balance)}</b></td></tr>
-      </tbody></table>
-      <p style={{ textAlign: 'center', fontWeight: 700, marginTop: 12 }}>{j.balance > 0.009 ? 'PART PAYMENT' : 'PAID IN FULL'}</p>
-      <p style={{ fontSize: 12, textAlign: 'center' }}>Printed {when(new Date().toISOString())}. Thank you for choosing DiiL Autos.</p></div>}
+    {what === 'receipt' && <Receipt shop={shop || {}} number={j.number} date={j.created_at} customer={`${j.customer_name}${j.customer_phone ? ` · ${j.customer_phone}` : ''}`}
+      extra={`${vehicleName(j)} ${j.plate || ''}`.trim()} items={j.items} subtotal={j.subtotal} discount={j.discount} discountPct={j.discount_pct} payments={j.payments} total={j.total} paid={j.paid} balance={j.balance} />}
     {what === 'invoice' && <div>{head}
       <h2>Invoice</h2><p>{j.customer_name} · {j.customer_phone}<br />{vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}</p>
       <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>
