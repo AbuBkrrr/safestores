@@ -67,11 +67,21 @@ The app now uses **diilautos.com** (diilautos.com.ng is dropped). The export scr
 - **WhatsApp:** in the Meta app, change the webhook URL to the `diilautos.com` address shown on the Staff page.
 - **Customer quote links** that were already sent with .com.ng will stop working. Send the quote again.
 
-## Updating later
+## Updating later (automatic)
 
-1. Download the new `DiiL-Autos-cPanel.zip`.
-2. Extract it into `diilautos` and let it overwrite. Your `data/` and `.env` are not touched.
-3. **Run NPM Install**, then **Restart**.
+Every change merged on GitHub goes live by itself within about 15 minutes. The host checks for a new version every 5 minutes, installs it, restarts the app and checks `/health`. If the new version doesn't start, it puts the old one back. `data/` and `.env` are never touched.
+
+**Turn it on once.** Run this in the hosting terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AbuBkrrr/safestores/main/diil-autos/cpanel/auto-update.sh -o ~/domains/diilautos.com/diilautos/auto-update.sh && bash ~/domains/diilautos.com/diilautos/auto-update.sh --install
+```
+
+- It should end with "Updated to …" or "Already up to date".
+- If it says it could not set cron, add the line it prints under **Cron Jobs** in the panel.
+- The log is in `~/.diil-update/update.log`.
+
+**By hand**, if ever needed: extract a new `DiiL-Autos-cPanel.zip` into `diilautos`, press **Run NPM Install**, then **Restart**.
 
 ## Good to know
 
