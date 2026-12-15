@@ -31,10 +31,10 @@ async function drawTag(t, j, shop = {}, st = labelSettings()) {
   await QRCode.toCanvas(qr, tagLink(t.code), { margin: 0, width: q, errorCorrectionLevel: 'M' });
   g.imageSmoothingEnabled = false; g.drawImage(qr, m, (c.height - q) / 2, q, q);
   const x = m + q + 10; const W = c.width - x - m; const H = c.height;
-  // DiiL Autos, address, phone, then the tag's name, the job number and the tag code.
-  // DiiL Autos, address and phone (smaller, centred), then the tag's name, the job number and the tag code.
+  // DiiL Autos, address, phone, then the tag's name and the tag code (job number + its own part).
+  // DiiL Autos, address and phone (smaller, centred), then the tag's name and the tag code (job number + its own part).
   const lines = [['DiiL Autos', 0.12, true, 1], [shop.tag_address, 0.066, false, 3, 'center'], [shop.tag_phone && `Tel: ${shop.tag_phone}`, 0.075, true, 1, 'center'],
-    [t.label, 0.1, true, 2], [j.number, 0.1, true, 1], [t.code, 0.075, true, 1]];
+    [t.label, 0.1, true, 2], [t.code, 0.085, true, 1]]; // the code already starts with the job number
   const sized = lines.filter(([text]) => text).map(([text, k, bold, max, align = 'left']) => { const px = Math.max(16, Math.round(H * k)); return { rows: wrap(g, text, W, px, bold, max), px, bold, align }; });
   const total = sized.reduce((n, l) => n + l.rows.length * Math.round(l.px * 1.15), 0);
   let y = Math.max(m, (H - total) / 2);
@@ -74,7 +74,7 @@ export default function Print() {
     {what === 'labels' && me()?.role === 'owner' && <div className="noprint"><TagContact onSaved={reloadShop} /></div>}
     {what === 'labels' && me()?.role !== 'owner' && shop && !shop.tag_phone && !shop.tag_address && <p className="small muted noprint">No shop phone or address on tags yet: the owner adds them on this page or Staff → Tag contact details.</p>}
     {what === 'labels' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{j.tags.filter((t) => pick[t.code] !== false).map((t) => <div key={t.code} style={{ border: '1.5px solid #000', borderRadius: 8, padding: 8, width: 240, display: 'flex', gap: 8, alignItems: 'center', pageBreakInside: 'avoid' }}>
-      <QR text={tagLink(t.code)} size={90} /><div style={{ fontSize: 11, lineHeight: 1.3, minWidth: 0 }}><b style={{ fontSize: 14 }}>DiiL Autos</b>{(shop?.tag_address || shop?.tag_phone) && <div style={{ textAlign: 'center', lineHeight: 1.25, margin: '1px 0' }}>{shop.tag_address && <div style={{ fontSize: 9 }}>{shop.tag_address}</div>}{shop.tag_phone && <div style={{ fontSize: 10, fontWeight: 700 }}>Tel: {shop.tag_phone}</div>}</div>}<b style={{ fontSize: 12, wordBreak: 'break-word' }}>{t.label}</b><br /><b>{j.number}</b><br /><span style={{ fontSize: 10 }}>{t.code}</span></div></div>)}</div>}
+      <QR text={tagLink(t.code)} size={90} /><div style={{ fontSize: 11, lineHeight: 1.3, minWidth: 0 }}><b style={{ fontSize: 14 }}>DiiL Autos</b>{(shop?.tag_address || shop?.tag_phone) && <div style={{ textAlign: 'center', lineHeight: 1.25, margin: '1px 0' }}>{shop.tag_address && <div style={{ fontSize: 9 }}>{shop.tag_address}</div>}{shop.tag_phone && <div style={{ fontSize: 10, fontWeight: 700 }}>Tel: {shop.tag_phone}</div>}</div>}<b style={{ fontSize: 12, wordBreak: 'break-word' }}>{t.label}</b><br /><b style={{ fontSize: 11 }}>{t.code}</b></div></div>)}</div>}
     {what === 'slip' && <div>{head}
       <h2>Vehicle check-in slip</h2>
       <p><b>Customer:</b> {j.customer_name} · {j.customer_phone}<br /><b>{j.kind === 'device' ? 'Device' : 'Vehicle'}:</b> {vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}<br />
