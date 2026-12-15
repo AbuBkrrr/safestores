@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, write, uuid, money, when, me } from '../api.js';
 import { Err, Field, useData } from '../components/ui.jsx';
+import { ShopHead, Receipt } from '../components/Receipt.jsx';
 
 /** Reception: sell parts / items from the store straight to a customer and build an invoice. */
 export default function Sales() {
@@ -102,19 +103,21 @@ export function Sale() {
 export function PrintSale() {
   const { id, what } = useParams();
   const { data: s } = useData(() => get(`/sales/${id}`), [id]);
-  if (!s) return <p>Loading…</p>;
-  setTimeout(() => window.print(), 600);
-  return (<div style={{ padding: 16, maxWidth: what === 'receipt' ? 380 : 800, margin: '0 auto', background: '#fff', minHeight: '100vh' }}>
-    <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print</button><Link className="btn ghost" to={`/sales/${s.id}`}>← Back</Link></div>
-    <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '3px solid #0b4fd6', paddingBottom: 8, marginBottom: 12 }}>
-      <div><div style={{ fontSize: 24, fontWeight: 900, color: '#0b4fd6' }}>DiiL Autos</div><div style={{ fontSize: 12 }}>Auto electrical repairs & installations</div></div>
-      <div style={{ textAlign: 'right' }}><b style={{ fontSize: 18 }}>{s.number}</b><div style={{ fontSize: 12 }}>{when(s.created_at)}</div></div></div>
-    <h2>{what === 'receipt' ? 'Payment receipt' : 'Invoice'}</h2><p>{s.customer}{s.customer_phone ? ` · ${s.customer_phone}` : ''}</p>
+  const { data: shop } = useData(() => get('/settings').catch(() => ({})), []);
+  useEffect(() => { if (s && shop) setTimeout(() => window.print(), 600); }, [s, shop]);
+  if (!s || !shop) return <p>Loading…</p>;
+  const bar = <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print</button><Link className="btn ghost" to={`/sales/${s.id}`}>← Back</Link></div>;
+  if (what === 'receipt') {
+    return (<div style={{ padding: 8, background: '#fff', minHeight: '100vh' }}>{bar}
+      <Receipt shop={shop} number={s.number} date={s.created_at} customer={`${s.customer}${s.customer_phone ? ` · ${s.customer_phone}` : ''}`}
+        items={s.items} payments={s.payments} total={s.total} paid={s.paid} balance={s.balance} /></div>);
+  }
+  return (<div style={{ padding: 16, maxWidth: 800, margin: '0 auto', background: '#fff', minHeight: '100vh' }}>{bar}
+    <ShopHead shop={shop} number={s.number} date={s.created_at} wide />
+    <h2>Invoice</h2><p>{s.customer}{s.customer_phone ? ` · ${s.customer_phone}` : ''}</p>
     <table><tbody>{s.items.map((i) => <tr key={i.id}><td>{i.description} × {i.qty}</td><td style={{ textAlign: 'right' }}>{money(i.qty * i.unit_price)}</td></tr>)}
-      {what === 'receipt' && s.payments.map((p) => <tr key={p.id}><td><b>{p.receipt_no}</b> · {p.method}{p.reference ? ` · ${p.reference}` : ''}</td><td style={{ textAlign: 'right' }}>{money(p.amount)}</td></tr>)}
       <tr><td><b>Total</b></td><td style={{ textAlign: 'right' }}><b>{money(s.total)}</b></td></tr><tr><td>Paid</td><td style={{ textAlign: 'right' }}>{money(s.paid)}</td></tr>
       <tr><td><b>Balance</b></td><td style={{ textAlign: 'right' }}><b>{money(s.balance)}</b></td></tr></tbody></table>
-    {what === 'receipt' && <p style={{ textAlign: 'center', fontWeight: 700 }}>{s.balance > 0.009 ? 'PART PAYMENT' : 'PAID IN FULL'}</p>}
     <p style={{ fontSize: 12, marginTop: 24 }}>Thank you for choosing DiiL Autos.</p>
   </div>);
 }

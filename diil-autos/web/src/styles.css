@@ -77,3 +77,23 @@ a.stat:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(11, 79, 
 .job-tabs button { font-size: 14px; padding: 8px 14px; }
 .tab-n { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--blue-soft); color: var(--blue-dark); font-size: 11px; }
 .job-tabs button.on .tab-n { background: rgba(255,255,255,.25); color: #fff; }
+
+/* Till-roll receipt: fills the paper's width up to 80 mm (58 mm rolls, 80 mm rolls, or centred on A4). */
+.receipt { width: 100%; max-width: 80mm; margin: 0 auto; color: #000; font: 13px/1.35 Arial, Helvetica, sans-serif; }
+.receipt .rc-head { text-align: center; }
+.receipt .rc-logo { width: 62%; max-width: 46mm; display: block; margin: 0 auto 4px; }
+.receipt .rc-tag { font-weight: 700; font-size: 13px; }
+.receipt .rc-contact { font-size: 12px; }
+.receipt .rc-rule { border-top: 1px dashed #000; margin: 7px 0; }
+.receipt .rc-rule.thick { border-top: 2px solid #000; }
+.receipt .rc-title { text-align: center; font-weight: 800; font-size: 15px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 3px; }
+.receipt .rc-line { display: flex; justify-content: space-between; gap: 8px; }
+.receipt .rc-line > span:last-child { white-space: nowrap; text-align: right; }
+.receipt .rc-line.b { font-weight: 800; font-size: 14px; }
+.receipt .rc-line.s { font-size: 12px; }
+.receipt .rc-item { margin-bottom: 5px; }
+.receipt .rc-desc { font-weight: 600; word-break: break-word; }
+.receipt .rc-text { font-size: 12px; }
+.receipt .rc-muted { font-size: 11px; color: #333; }
+.receipt .rc-status { text-align: center; font-weight: 800; font-size: 15px; margin: 4px 0; }
+.receipt .rc-thanks { text-align: center; font-size: 12px; margin-top: 6px; }
