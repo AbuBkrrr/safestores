@@ -4,8 +4,8 @@ import { money, when } from '../api.js';
 
 export const TAGLINE = 'Key programming & diagnosis';
 
-/** Logo, tagline, address and phone, centred (receipt) or beside the job number (A4 papers). */
-export function ShopHead({ shop = {}, number, date, wide = false }) {
+/** Logo, tagline, address and phone, centred (receipt); on A4 papers the title, number and date go under the line. */
+export function ShopHead({ shop = {}, title, number, date, wide = false }) {
   const contact = <>{shop.tag_address && <div>{shop.tag_address}</div>}{shop.tag_phone && <div>Tel: {shop.tag_phone}</div>}</>;
   if (!wide) {
     return (<div className="rc-head">
@@ -14,13 +14,17 @@ export function ShopHead({ shop = {}, number, date, wide = false }) {
       <div className="rc-contact">{contact}</div>
     </div>);
   }
-  return (<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderBottom: '3px solid #0b4fd6', paddingBottom: 8, marginBottom: 12 }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-      <img src="/logo.png" alt="DiiL Autos" style={{ height: 64 }} />
-      <div style={{ fontSize: 12, lineHeight: 1.4 }}><b>{TAGLINE}</b>{contact}</div>
+  return (<>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, borderBottom: '3px solid #0b4fd6', paddingBottom: 8, marginBottom: 10 }}>
+      <div style={{ textAlign: 'center' }}><img src="/logo.png" alt="DiiL Autos" style={{ height: 64, display: 'block' }} /><b style={{ fontSize: 12 }}>{TAGLINE}</b></div>
+      <div style={{ fontSize: 12, lineHeight: 1.4 }}>{contact}</div>
     </div>
-    <div style={{ textAlign: 'right' }}><b style={{ fontSize: 18 }}>{number}</b><div style={{ fontSize: 12 }}>{when(date)}</div></div>
-  </div>);
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', gap: 12, marginBottom: 12 }}>
+      <h2 style={{ margin: 0 }}>{title}</h2>
+      <b style={{ fontSize: 18 }}>{number}</b>
+      <div style={{ fontSize: 12, textAlign: 'right' }}>{when(date)}</div>
+    </div>
+  </>);
 }
 
 const Line = ({ left, right, bold, small }) => (<div className={`rc-line${bold ? ' b' : ''}${small ? ' s' : ''}`}><span>{left}</span><span>{right}</span></div>);

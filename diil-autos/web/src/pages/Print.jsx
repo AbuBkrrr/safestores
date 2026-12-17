@@ -67,7 +67,7 @@ export default function Print() {
   if (me()?.role === 'cashier' && what !== 'receipt') return <p style={{ padding: 20 }}>The cashier prints receipts only. <Link to={`/jobs/${id}`}>Back to job</Link></p>;
   if (error) return <Err e={error} />;
   if (!j) return <p>Loading…</p>;
-  const head = <ShopHead shop={shop || {}} number={j.number} date={j.created_at} wide />;
+  const head = (title) => <ShopHead shop={shop || {}} title={title} number={j.number} date={j.created_at} wide />;
   return (<div style={{ padding: 16, maxWidth: 800, margin: '0 auto', background: '#fff', minHeight: '100vh' }}>
     <div className="noprint row" style={{ marginBottom: 12 }}><button className="btn" onClick={() => window.print()}>🖨️ Print{what === 'labels' ? ' on paper' : ''}</button><Link className="btn ghost" to={`/jobs/${j.id}`}>← Back to job</Link></div>
     {what === 'labels' && <BluetoothTags j={j} shop={shop || {}} pick={pick} setPick={setPick} reload={reload} />}
@@ -75,8 +75,7 @@ export default function Print() {
     {what === 'labels' && me()?.role !== 'owner' && shop && !shop.tag_phone && !shop.tag_address && <p className="small muted noprint">No shop phone or address on tags yet: the owner adds them on this page or Staff → Tag contact details.</p>}
     {what === 'labels' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>{j.tags.filter((t) => pick[t.code] !== false).map((t) => <div key={t.code} style={{ border: '1.5px solid #000', borderRadius: 8, padding: 8, width: 240, display: 'flex', gap: 8, alignItems: 'center', pageBreakInside: 'avoid' }}>
       <QR text={tagLink(t.code)} size={90} /><div style={{ fontSize: 11, lineHeight: 1.3, minWidth: 0 }}><b style={{ fontSize: 14 }}>DiiL Autos</b>{(shop?.tag_address || shop?.tag_phone) && <div style={{ textAlign: 'center', lineHeight: 1.25, margin: '1px 0' }}>{shop.tag_address && <div style={{ fontSize: 9 }}>{shop.tag_address}</div>}{shop.tag_phone && <div style={{ fontSize: 10, fontWeight: 700 }}>Tel: {shop.tag_phone}</div>}</div>}<b style={{ fontSize: 12, wordBreak: 'break-word' }}>{t.label}</b><br /><b style={{ fontSize: 11 }}>{t.code}</b></div></div>)}</div>}
-    {what === 'slip' && <div>{head}
-      <h2>Vehicle check-in slip</h2>
+    {what === 'slip' && <div>{head('Vehicle check-in slip')}
       <p><b>Customer:</b> {j.customer_name} · {j.customer_phone}<br /><b>{j.kind === 'device' ? 'Device' : 'Vehicle'}:</b> {vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}<br />
         {j.mileage && <>Mileage: {j.mileage} km · Fuel: {j.fuel_level || '—'}<br /></>}<b>Complaint:</b> {j.complaint || '—'}<br />{j.items_left && <>Items left in car: {j.items_left}<br /></>}{j.damage_notes && <>Damage on arrival: {j.damage_notes}<br /></>}
         Promised: {when(j.promised_at)}</p>
@@ -85,8 +84,8 @@ export default function Print() {
       {j.signature && <p>Customer signature:<br /><img src={j.signature} alt="signature" style={{ height: 70 }} /></p>}</div>}
     {what === 'receipt' && <Receipt shop={shop || {}} number={j.number} date={j.created_at} customer={`${j.customer_name}${j.customer_phone ? ` · ${j.customer_phone}` : ''}`}
       extra={`${vehicleName(j)} ${j.plate || ''}`.trim()} items={j.items} subtotal={j.subtotal} discount={j.discount} discountPct={j.discount_pct} payments={j.payments} total={j.total} paid={j.paid} balance={j.balance} />}
-    {what === 'invoice' && <div>{head}
-      <h2>Invoice</h2><p>{j.customer_name} · {j.customer_phone}<br />{vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}</p>
+    {what === 'invoice' && <div>{head('Invoice')}
+      <p>{j.customer_name} · {j.customer_phone}<br />{vehicleName(j)} {j.plate} {j.vin && `· VIN ${j.vin}`}</p>
       <table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody>
         {j.items.map((i) => <tr key={i.id}><td>{i.description}</td><td>{i.qty}</td><td>{money(i.unit_price)}</td><td>{money(i.qty * i.unit_price)}</td></tr>)}
         {j.discount > 0 && <><tr><td colSpan={3}>Subtotal</td><td>{money(j.subtotal)}</td></tr><tr><td colSpan={3}>Discount ({j.discount_pct}%)</td><td>-{money(j.discount)}</td></tr></>}
