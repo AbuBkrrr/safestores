@@ -43,6 +43,8 @@ function open(url) {
 
 function launch() {
   cfg = readCfg();
+  // diilautos.com.ng was dropped for diilautos.com: move saved settings over.
+  if (cfg && /diilautos\.com\.ng/i.test(JSON.stringify(cfg))) { cfg = JSON.parse(JSON.stringify(cfg).replace(/diilautos\.com\.ng/gi, 'diilautos.com')); saveCfg(cfg); }
   if (!cfg) return open(`file://${path.join(__dirname, 'setup.html')}`);
   if (cfg.mode === 'shop') {
     startShopServer(cfg);
