@@ -17,7 +17,7 @@ export function ShopHead({ shop = {}, title, number, date, wide = false }) {
   return (<>
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, borderBottom: '3px solid #0b4fd6', paddingBottom: 8, marginBottom: 10 }}>
       <div style={{ textAlign: 'center' }}><img src="/logo.png" alt="DiiL Autos" style={{ height: 64, display: 'block' }} /><b style={{ fontSize: 12 }}>{TAGLINE}</b></div>
-      <div style={{ fontSize: 12, lineHeight: 1.4 }}>{contact}</div>
+      <div style={{ fontSize: 15, lineHeight: 1.4, alignSelf: 'flex-end' }}>{contact}</div>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', gap: 12, marginBottom: 12 }}>
       <h2 style={{ margin: 0 }}>{title}</h2>
