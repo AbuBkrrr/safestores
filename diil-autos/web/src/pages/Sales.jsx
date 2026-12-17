@@ -113,8 +113,8 @@ export function PrintSale() {
         items={s.items} payments={s.payments} total={s.total} paid={s.paid} balance={s.balance} /></div>);
   }
   return (<div style={{ padding: 16, maxWidth: 800, margin: '0 auto', background: '#fff', minHeight: '100vh' }}>{bar}
-    <ShopHead shop={shop} number={s.number} date={s.created_at} wide />
-    <h2>Invoice</h2><p>{s.customer}{s.customer_phone ? ` · ${s.customer_phone}` : ''}</p>
+    <ShopHead shop={shop} title="Invoice" number={s.number} date={s.created_at} wide />
+    <p>{s.customer}{s.customer_phone ? ` · ${s.customer_phone}` : ''}</p>
     <table><tbody>{s.items.map((i) => <tr key={i.id}><td>{i.description} × {i.qty}</td><td style={{ textAlign: 'right' }}>{money(i.qty * i.unit_price)}</td></tr>)}
       <tr><td><b>Total</b></td><td style={{ textAlign: 'right' }}><b>{money(s.total)}</b></td></tr><tr><td>Paid</td><td style={{ textAlign: 'right' }}>{money(s.paid)}</td></tr>
       <tr><td><b>Balance</b></td><td style={{ textAlign: 'right' }}><b>{money(s.balance)}</b></td></tr></tbody></table>
