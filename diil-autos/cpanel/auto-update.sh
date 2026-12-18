@@ -51,8 +51,8 @@ healthy() {  # up to 2 minutes; also asks this server directly, in case it can't
   local out
   for _ in $(seq 24); do
     sleep 5
-    out=$(curl -sS --max-time 10 "$URL" 2>&1) && echo "$out" | grep -q '"ok":true' && return 0
-    curl -ksS --max-time 10 --resolve "$HOST:443:127.0.0.1" "$URL" 2>/dev/null | grep -q '"ok":true' && return 0
+    out=$(curl -sSL --max-time 10 "$URL" 2>&1) && echo "$out" | grep -q '"ok":true' && return 0
+    curl -ksSL --max-time 10 --resolve "$HOST:443:127.0.0.1" "$URL" 2>/dev/null | grep -q '"ok":true' && return 0
   done
   log "health check failed: $(echo "$out" | head -c 300 | tr '\n' ' ')"; return 1
 }
