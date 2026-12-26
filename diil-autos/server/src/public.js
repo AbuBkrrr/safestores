@@ -15,6 +15,9 @@ r.get('/info', (req, res) => res.json({
   address: env('WORKSHOP_ADDRESS'), hours: env('WORKSHOP_HOURS'), map: env('WORKSHOP_MAP_URL'),
 }));
 
+// Photo slides for the landing page (the owner picks them in Staff → Landing page photos).
+r.get('/slides', (req, res) => res.json(require('./extras').publicSlides()));
+
 r.post('/track', (req, res) => {
   const number = String(req.body?.number || '').trim().toUpperCase().replace(/^(\d+)$/, (n) => `DA-${n.padStart(6, '0')}`);
   const code = String(req.body?.code || '').replace(/\D/g, '');

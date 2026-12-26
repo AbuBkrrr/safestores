@@ -147,7 +147,7 @@ test('the whole hand-over chain with emails', async () => {
   assert.equal((await api.get('/api/notifications').set(C)).body.unread, 0);
 });
 
-test('technicians see the car, not the customer or the money', async () => {
+test('technicians see the car, not the customer or the job money', async () => {
   const api = request(app);
   const { db } = require('../src/db');
   const tech = db.prepare("SELECT id FROM users WHERE role = 'technician'").get();
@@ -159,7 +159,7 @@ test('technicians see the car, not the customer or the money', async () => {
   assert.ok(j.make);
   assert.equal((await api.get('/api/jobs').set(T)).body[0].customer_name, undefined);
   assert.equal((await api.get('/api/customers').set(T)).status, 403);
-  assert.equal((await api.get('/api/stock').set(T)).body[0].price, undefined);
+  assert.equal((await api.get('/api/stock').set(T)).body[0].cost, undefined); // the selling price shows; the buying price never
   assert.equal((await api.get('/api/stock/receipts').set(T)).status, 403);
 });
 
