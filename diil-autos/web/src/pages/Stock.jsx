@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { get, write, upload, postForm, uuid, me, money, when, openUrl, vehicleName } from '../api.js';
 const isOwner = () => ['owner', 'storekeeper'].includes(me()?.role); // the owner and the store manager set selling prices
+const seesPrice = () => isOwner() || me()?.role === 'technician'; // technicians see them (never the buying price)
 import { Link } from 'react-router-dom';
 import { Chip } from '../components/ui.jsx';
 import { CameraButton, Err, Field, useData } from '../components/ui.jsx';
@@ -56,9 +57,9 @@ function Items({ manage }) {
         <div className="row"><button className="btn">Save</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancel</button></div>
       </form>}
     </div>
-    <div className="card scroll"><table><thead><tr><th>Item</th><th>Part no.</th><th>In stock</th>{manage && isOwner() && <th>Price</th>}<th>Location</th>{manage && <th />}</tr></thead><tbody>
+    <div className="card scroll"><table><thead><tr><th>Item</th><th>Part no.</th><th>In stock</th>{((manage && isOwner()) || seesPrice() && !manage) && <th>Price</th>}<th>Location</th>{manage && <th />}</tr></thead><tbody>
       {(data || []).map((i) => <tr key={i.id}><td><b>{i.name}</b></td><td className="small">{i.part_number}</td>
-        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.kind === 'labour' ? <span className="muted small">labour / service</span> : <>{i.qty} {i.unit}</>}{i.low ? ' ⚠️' : ''}{i.reserved > 0 && <div className="small" style={{ color: 'var(--muted)', fontWeight: 500 }}>{i.reserved} reserved (unpaid) · {i.qty - i.reserved} free</div>}</td>{manage && isOwner() && <td>{money(i.price)}</td>}<td className="small">{i.location}</td>
+        <td style={{ color: i.low ? 'var(--red)' : undefined, fontWeight: 700 }}>{i.kind === 'labour' ? <span className="muted small">labour / service</span> : <>{i.qty} {i.unit}</>}{i.low ? ' ⚠️' : ''}{i.reserved > 0 && <div className="small" style={{ color: 'var(--muted)', fontWeight: 500 }}>{i.reserved} reserved (unpaid) · {i.qty - i.reserved} free</div>}</td>{((manage && isOwner()) || seesPrice() && !manage) && <td>{i.price > 0 ? money(i.price) : <span className="muted small">not priced</span>}</td>}<td className="small">{i.location}</td>
         {manage && <td><button className="btn sm ghost" onClick={() => setEdit({ ...i })}>Edit / count</button></td>}</tr>)}
       {!(data || []).length && <tr><td colSpan={6} className="muted">No items yet.{manage ? ' Receive a delivery to add stock.' : ''}</td></tr>}
     </tbody></table></div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { get, write, post } from '../api.js';
+import { get, write, post, postForm, sendNow } from '../api.js';
 import { Err, Field, useData, PasswordInput } from './ui.jsx';
 
 /** Owner: the most discount reception may give on a job (in %). */
@@ -81,5 +81,39 @@ export function WhatsAppLink() {
       <p className="small muted">The token and secret are stored on the shop server only and are never shown again.</p>
       <div className="row"><button className="btn" disabled={busy}>Save</button><button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button></div>
     </form>}
+  </div>);
+}
+
+/** Owner: the photo slides on the public landing page (diilautos.com). */
+export function LandingSlides() {
+  const { data, error, reload } = useData(() => get('/slides'), []);
+  const [list, setList] = useState(null); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false); const [caption, setCaption] = useState('');
+  const items = list ?? data ?? [];
+  const add = async (e) => {
+    const files = [...(e.target.files || [])]; e.target.value = ''; if (!files.length) return;
+    setErr(null); setBusy(true);
+    try { for (const f of files) { const fd = new FormData(); fd.append('caption', caption); fd.append('file', f, f.name); setList(await postForm('/slides', fd)); } setCaption(''); } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  const save = async (next) => { setErr(null); setList(next); try { setList(await sendNow('PUT', '/slides', { order: next.map((s) => s.id), captions: Object.fromEntries(next.map((s) => [s.id, s.caption])) })); } catch (x) { setErr(x); reload(); setList(null); } };
+  const move = (i, d) => { const n = [...items]; const [s] = n.splice(i, 1); n.splice(i + d, 0, s); save(n); };
+  const remove = async (s) => { if (!window.confirm('Remove this photo from the website?')) return; try { setList(await sendNow('DELETE', `/slides/${s.id}`)); } catch (x) { setErr(x); } };
+  return (<div className="card"><h2 style={{ marginTop: 0 }}>🖼 Landing page photos</h2>
+    <p className="small muted">These photos slide on the front page of diilautos.com, in this order. Up to 12. Wide photos (landscape) look best.</p>
+    <Err e={error || err} />
+    <div className="row" style={{ alignItems: 'flex-end' }}>
+      <Field label="Caption for the next photo (optional)"><input value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={140} placeholder="e.g. Key programming while you wait" /></Field>
+      <label className="btn" style={{ cursor: 'pointer' }}>{busy ? 'Uploading…' : '+ Add photos'}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={add} disabled={busy || items.length >= 12} /></label>
+    </div>
+    {!items.length && <p className="muted small">No photos yet. The front page shows no slides until you add some.</p>}
+    <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+      {items.map((s, i) => <div key={s.id} className="row" style={{ alignItems: 'center', gap: 10, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+        <img src={s.src} alt="" style={{ width: 120, height: 68, objectFit: 'cover', borderRadius: 8, flex: 'none' }} />
+        <input value={s.caption} placeholder="Caption (optional)" maxLength={140} style={{ flex: 1, minWidth: 140 }}
+          onChange={(e) => setList(items.map((x) => (x.id === s.id ? { ...x, caption: e.target.value } : x)))} onBlur={() => save(items)} />
+        <button className="btn sm ghost" disabled={!i} onClick={() => move(i, -1)} title="Move up">↑</button>
+        <button className="btn sm ghost" disabled={i === items.length - 1} onClick={() => move(i, 1)} title="Move down">↓</button>
+        <button className="btn sm ghost" onClick={() => remove(s)}>Remove</button>
+      </div>)}
+    </div>
   </div>);
 }

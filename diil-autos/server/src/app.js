@@ -27,6 +27,8 @@ app.get('/download/:what', (req, res) => {
 });
 app.use('/api/public', rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false }), require('./public'));
 app.use('/api', require('./api'));
+// Landing page slide photos (public).
+app.use('/slides', express.static(require('./extras').SLIDES_DIR, { maxAge: '1d', fallthrough: false }));
 
 // The web app (built into ../public); every other path loads it.
 const web = process.env.WEB_DIR || path.join(__dirname, '..', 'public');

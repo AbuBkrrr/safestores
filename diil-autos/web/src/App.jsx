@@ -10,7 +10,8 @@ import CheckIn from './pages/CheckIn.jsx';
 import Job from './pages/Job.jsx';
 import { Jobs, Vehicles, Vehicle, Customers, Customer } from './pages/Lists.jsx';
 import Print from './pages/Print.jsx';
-import { DiscountLimit, WhatsAppLink, TagContact } from './components/OwnerSettings.jsx';
+import { DiscountLimit, WhatsAppLink, TagContact, LandingSlides } from './components/OwnerSettings.jsx';
+import Files from './pages/Files.jsx';
 
 function SyncBadge() {
   const [s, set] = useState({ queued: 0, online: navigator.onLine });
@@ -21,7 +22,7 @@ function SyncBadge() {
 
 // Each role sees the tabs for its own job.
 const NAV = {
-  owner: [['/home', 'Dashboard'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/sales', '🛒 Sales'], ['/stock', 'Store'], ['/vehicles', 'Vehicles'], ['/customers', 'Customers'], ['/scan', '🔍 Scan'], ['/staff', 'Staff'], ['/backups', 'Backups']],
+  owner: [['/home', 'Dashboard'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/sales', '🛒 Sales'], ['/stock', 'Store'], ['/vehicles', 'Vehicles'], ['/customers', 'Customers'], ['/scan', '🔍 Scan'], ['/staff', 'Staff'], ['/files', '📁 Files'], ['/backups', 'Backups']],
   receptionist: [['/home', 'Reception'], ['/check-in', '➕ Check-in'], ['/jobs', 'Jobs'], ['/sales', '🛒 Sales'], ['/customers', 'Customers'], ['/vehicles', 'Vehicles'], ['/scan', '🔍 Scan']],
   technician: [['/home', 'My work'], ['/jobs', 'Jobs'], ['/vehicles', 'Vehicles'], ['/stock', 'Parts'], ['/scan', '🔍 Scan']],
   storekeeper: [['/home', 'Store'], ['/stock', 'Stock'], ['/jobs', 'Jobs'], ['/scan', '🔍 Scan']],
@@ -257,6 +258,7 @@ function Staff() {
     <TwoFaPolicy />
     <DiscountLimit />
     <TagContact />
+    <LandingSlides />
     <WhatsAppLink />
     <form className="card" onSubmit={add}><h1>Staff</h1><Err e={err || error} />
       <div className="grid">
@@ -362,6 +364,7 @@ export default function App() {
       <Route path="/customers/:id" element={<Customer />} />
       <Route path="/scan" element={<Scan />} />
       <Route path="/staff" element={can('owner') ? <Staff /> : <Navigate to="/home" />} />
+      <Route path="/files" element={can('owner') ? <Files /> : <Navigate to="/home" />} />
       <Route path="/backups" element={can('owner') ? <Backups /> : <Navigate to="/home" />} />
       <Route path="*" element={<Navigate to="/home" />} />
     </Routes></Shell> : <ToLogin />} />

@@ -51,7 +51,7 @@ r.get('/stock', (req, res) => {
   res.json(db.prepare(`SELECT *, (SELECT COALESCE(SUM(h.qty), 0) FROM stock_holds h WHERE h.item_id = stock_items.id) AS reserved,
       (kind = 'part' AND reorder_level IS NOT NULL AND qty <= reorder_level) AS low FROM stock_items
     WHERE ? = '' OR name LIKE ? OR part_number LIKE ? OR barcode = ? ORDER BY name LIMIT 500`).all(q, like, like, q)
-    .map((i) => (req.user.role === 'technician' ? { ...i, cost: undefined, price: undefined } : i))); // technicians see what is in stock, not prices
+    .map((i) => (req.user.role === 'technician' ? { ...i, cost: undefined } : i))); // technicians see the owner's selling price, not the buying price
 });
 
 function saveItem(b, userId) {

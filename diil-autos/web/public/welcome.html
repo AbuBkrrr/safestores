@@ -81,6 +81,21 @@ header.nav.solid { background: rgba(6, 18, 43, .86); backdrop-filter: blur(12px)
 
 /* sections */
 section { padding: 96px 0; }
+/* photo slides (picked by the owner in the app: Staff → Landing page photos) */
+.gallery { padding: 72px 0 24px; }
+.slider { position: relative; aspect-ratio: 16 / 9; max-height: 560px; width: 100%; border-radius: 22px; overflow: hidden; background: #0b1220; box-shadow: 0 24px 60px rgba(15,23,42,.18); }
+.slider img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .7s ease; }
+.slider img.on { opacity: 1; }
+.slider .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 22px 18px; color: #fff; font-weight: 700; font-size: 18px; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+.slider .cap:empty { display: none; }
+.slider button { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.85); color: var(--ink); font-size: 22px; cursor: pointer; display: grid; place-items: center; }
+.slider .prev { left: 14px; } .slider .next { right: 14px; }
+.dots { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: #c7d2e5; cursor: pointer; }
+.dots i.on { background: var(--blue); width: 24px; border-radius: 999px; }
+.gallery[hidden], .slider button[hidden], .dots[hidden] { display: none; }
+@media (max-width: 720px) { .gallery { padding: 48px 0 8px; } .slider { border-radius: 16px; } .slider .cap { font-size: 15px; padding: 36px 14px 12px; } .slider button { width: 36px; height: 36px; font-size: 18px; } }
+
 .kicker { color: var(--blue2); font-weight: 700; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
 h2.title { font-size: clamp(30px, 4vw, 44px); letter-spacing: -1.2px; line-height: 1.1; font-weight: 900; margin: 10px 0 14px; }
 p.sub { color: var(--muted); font-size: 18px; max-width: 640px; }
@@ -261,6 +276,12 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
   <div><svg><use href="#i-lock"/></svg>Release code: only you collect</div>
   <div><svg><use href="#i-db"/></svg>Device data backed up before work</div>
 </div></div>
+
+<section class="gallery" id="gallery" hidden><div class="wrap">
+  <div class="slider" id="slider" aria-roledescription="carousel"><div class="cap" id="slide-cap"></div>
+    <button class="prev" type="button" aria-label="Previous photo">&#8249;</button><button class="next" type="button" aria-label="Next photo">&#8250;</button></div>
+  <div class="dots" id="slide-dots"></div>
+</div></section>
 
 <section id="services"><div class="wrap">
   <div class="center reveal"><div class="kicker">What we do</div><h2 class="title">All auto electrical repairs &amp; installations</h2>
@@ -446,6 +467,36 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
           + '<div style="color:#5b6b86;font-size:12px">Last update ' + fmt(d.updated_at) + '</div></div>';
       }).catch(function () { out.innerHTML = '<div class="err">No connection. Try again.</div>'; });
   });
+})();
+
+// Photo slides: the owner's photos, in the owner's order.
+(function () {
+  var box = document.getElementById('slider'); if (!box || !window.fetch) return;
+  fetch('/api/public/slides').then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+    if (!list || !list.length) return;
+    document.getElementById('gallery').hidden = false;
+    var cap = document.getElementById('slide-cap'); var dots = document.getElementById('slide-dots'); var i = 0; var timer;
+    var imgs = list.map(function (s, n) {
+      var im = document.createElement('img'); im.src = s.src; im.alt = s.caption || 'DiiL Autos'; im.loading = n ? 'lazy' : 'eager';
+      box.insertBefore(im, cap);
+      var d = document.createElement('i'); d.onclick = function () { go(n); }; dots.appendChild(d);
+      return im;
+    });
+    function go(n) {
+      i = (n + imgs.length) % imgs.length;
+      imgs.forEach(function (im, k) { im.classList.toggle('on', k === i); dots.children[k].classList.toggle('on', k === i); });
+      cap.textContent = list[i].caption || '';
+      clearInterval(timer); if (imgs.length > 1) timer = setInterval(function () { go(i + 1); }, 5000);
+    }
+    var one = imgs.length < 2;
+    box.querySelector('.prev').hidden = one; box.querySelector('.next').hidden = one; dots.hidden = one;
+    box.querySelector('.prev').onclick = function () { go(i - 1); };
+    box.querySelector('.next').onclick = function () { go(i + 1); };
+    var x0 = null;
+    box.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+    box.addEventListener('touchend', function (e) { if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) go(i + (dx < 0 ? 1 : -1)); x0 = null; });
+    go(0);
+  }).catch(function () {});
 })();
 </script>
 </body>

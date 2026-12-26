@@ -339,6 +339,7 @@ r.post('/jobs/:id/quote-ready', allow('owner', 'technician'), wrap((req, res) =>
 }));
 // Discount in % (reception up to the owner's limit).
 r.post('/jobs/:id/discount', allow('owner', 'receptionist'), wrap((req, res) => res.json(jobs.setDiscount(req.params.id, req.body?.pct, req.user.id))));
+r.use(require('./extras').router); // landing page slides, owner files, Drive link (owner)
 // Shop settings everyone's screens need (no secrets).
 const setting = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k)?.value || '';
 r.get('/settings', (req, res) => res.json({ max_discount_pct: jobs.maxDiscount(), whatsapp_linked: require('./whatsapp').linked(), tag_phone: setting('tag_phone'), tag_address: setting('tag_address'), tag_show: require('./public').tagShow() }));
