@@ -84,8 +84,8 @@ section { padding: 96px 0; }
 /* photo slides (picked by the owner in the app: Staff → Landing page photos) */
 .gallery { padding: 72px 0 24px; }
 .slider { position: relative; aspect-ratio: 16 / 9; max-height: 560px; width: 100%; border-radius: 22px; overflow: hidden; background: #0b1220; box-shadow: 0 24px 60px rgba(15,23,42,.18); }
-.slider img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .7s ease; }
-.slider img.on { opacity: 1; }
+.slider .reel { position: absolute; inset: 0; display: flex; will-change: transform; transition: transform 1.6s ease-in-out; }
+.slider .reel img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; display: block; }
 .slider .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 22px 18px; color: #fff; font-weight: 700; font-size: 18px; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
 .slider .cap:empty { display: none; }
 .slider button { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.85); color: var(--ink); font-size: 22px; cursor: pointer; display: grid; place-items: center; }
@@ -469,33 +469,41 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
   });
 })();
 
-// Photo slides: the owner's photos, in the owner's order.
+// Photo slides: the owner's photos, in the owner's order, sliding slowly from right to left.
 (function () {
   var box = document.getElementById('slider'); if (!box || !window.fetch) return;
   fetch('/api/public/slides').then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
     if (!list || !list.length) return;
     document.getElementById('gallery').hidden = false;
-    var cap = document.getElementById('slide-cap'); var dots = document.getElementById('slide-dots'); var i = 0; var timer;
-    var imgs = list.map(function (s, n) {
-      var im = document.createElement('img'); im.src = s.src; im.alt = s.caption || 'DiiL Autos'; im.loading = n ? 'lazy' : 'eager';
-      box.insertBefore(im, cap);
-      var d = document.createElement('i'); d.onclick = function () { go(n); }; dots.appendChild(d);
-      return im;
+    var cap = document.getElementById('slide-cap'); var dots = document.getElementById('slide-dots'); var n = list.length; var i = 0; var timer;
+    var track = document.createElement('div'); track.className = 'reel'; box.insertBefore(track, cap);
+    // The first photo again at the end, so going from the last photo to the first still moves to the left.
+    list.concat(n > 1 ? [list[0]] : []).forEach(function (s, k) {
+      var im = document.createElement('img'); im.src = s.src; im.alt = s.caption || 'DiiL Autos'; track.appendChild(im);
     });
-    function go(n) {
-      i = (n + imgs.length) % imgs.length;
-      imgs.forEach(function (im, k) { im.classList.toggle('on', k === i); dots.children[k].classList.toggle('on', k === i); });
-      cap.textContent = list[i].caption || '';
-      clearInterval(timer); if (imgs.length > 1) timer = setInterval(function () { go(i + 1); }, 5000);
+    list.forEach(function (s, k) { var d = document.createElement('i'); d.onclick = function () { go(k); }; dots.appendChild(d); });
+    function show(k, animate) {
+      track.style.transition = animate ? '' : 'none';
+      track.style.transform = 'translateX(' + (-100 * k) + '%)';
+      if (!animate) { void track.offsetWidth; track.style.transition = ''; }
+      var real = k % n;
+      for (var d = 0; d < n; d++) dots.children[d].classList.toggle('on', d === real);
+      cap.textContent = list[real].caption || '';
     }
-    var one = imgs.length < 2;
+    function go(k) {
+      if (k < 0) { show(n, false); k = n - 1; } // back from the first photo: jump to the copy, then slide
+      i = k; show(i, true);
+      clearInterval(timer); if (n > 1) timer = setInterval(function () { go(i + 1); }, 6000);
+    }
+    track.addEventListener('transitionend', function () { if (i >= n) { i = 0; show(0, false); } });
+    var one = n < 2;
     box.querySelector('.prev').hidden = one; box.querySelector('.next').hidden = one; dots.hidden = one;
     box.querySelector('.prev').onclick = function () { go(i - 1); };
-    box.querySelector('.next').onclick = function () { go(i + 1); };
+    box.querySelector('.next').onclick = function () { if (i < n) go(i + 1); };
     var x0 = null;
     box.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
-    box.addEventListener('touchend', function (e) { if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) go(i + (dx < 0 ? 1 : -1)); x0 = null; });
-    go(0);
+    box.addEventListener('touchend', function (e) { if (x0 == null) return; var dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) { if (dx < 0) { if (i < n) go(i + 1); } else go(i - 1); } x0 = null; });
+    show(0, false); go(0);
   }).catch(function () {});
 })();
 </script>
